@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import styled from 'styled-components';
 import { useAuth } from '../contexts/AuthContext';
+import { useInterview } from '../contexts/InterviewContext';
+import InterviewSettings from './InterviewSettings';
+import InterviewSession from './InterviewSession';
 
 const Container = styled.div`
   min-height: 100vh;
@@ -116,6 +119,38 @@ const FeatureDescription = styled.p`
 
 const InterviewDashboard: React.FC = () => {
   const { user, logout } = useAuth();
+  const { isInterviewActive, startInterview } = useInterview();
+  const [showSettings, setShowSettings] = useState(false);
+
+  const handleStartInterview = (settings: any) => {
+    startInterview(settings);
+    setShowSettings(false);
+  };
+
+  if (isInterviewActive) {
+    return <InterviewSession />;
+  }
+
+  if (showSettings) {
+    return (
+      <Container>
+        <Header>
+          <Logo>AI Interviewer</Logo>
+          <UserInfo>
+            <UserName>Welcome, {user?.name}</UserName>
+            <LogoutButton onClick={logout}>Logout</LogoutButton>
+          </UserInfo>
+        </Header>
+        
+        <Main>
+          <InterviewSettings
+            onStart={handleStartInterview}
+            onCancel={() => setShowSettings(false)}
+          />
+        </Main>
+      </Container>
+    );
+  }
 
   return (
     <Container>
@@ -138,12 +173,12 @@ const InterviewDashboard: React.FC = () => {
         </WelcomeCard>
 
         <FeaturesGrid>
-          <FeatureCard>
+          <FeatureCard onClick={() => setShowSettings(true)}>
             <FeatureIcon>🎤</FeatureIcon>
-            <FeatureTitle>Voice Interview</FeatureTitle>
+            <FeatureTitle>Start Interview</FeatureTitle>
             <FeatureDescription>
-              Start a voice-based interview where you can speak your answers naturally.
-              Our AI will ask questions and evaluate your responses in real-time.
+              Begin a comprehensive interview with voice recognition, real-time transcription,
+              and AI-powered evaluation. Configure your preferences and start when ready.
             </FeatureDescription>
           </FeatureCard>
 
