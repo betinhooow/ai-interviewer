@@ -1,69 +1,115 @@
-# React + TypeScript + Vite
+# AI Interviewer Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A React frontend application for the AI Interviewer system with authentication and interview management.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Authentication System**
+  - User registration and login
+  - JWT token-based authentication
+  - Protected routes
+  - Automatic token refresh
 
-## Expanding the ESLint configuration
+- **Modern UI**
+  - Styled Components for styling
+  - Responsive design
+  - Beautiful gradient backgrounds
+  - Loading states and error handling
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- **Interview Dashboard**
+  - Welcome page for authenticated users
+  - Feature overview cards
+  - User profile management
+  - Logout functionality
 
-```js
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Tech Stack
 
-      // Remove tseslint.configs.recommended and replace with this
-      ...tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      ...tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      ...tseslint.configs.stylisticTypeChecked,
+- **React 19** - UI library
+- **TypeScript** - Type safety
+- **Vite** - Build tool and dev server
+- **Styled Components** - CSS-in-JS styling
+- **Axios** - HTTP client
+- **React Router** - Client-side routing
+- **ESLint & Prettier** - Code quality
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Getting Started
+
+### Prerequisites
+
+- Node.js (v18 or higher)
+- Backend API running on port 3001
+
+### Installation
+
+```bash
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### Development
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+```bash
+npm run dev
+```
 
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+The application will be available at `http://localhost:5173`
+
+### Build
+
+```bash
+npm run build
+```
+
+### Lint & Format
+
+```bash
+npm run lint
+npm run format
+```
+
+## Project Structure
+
+```
+src/
+├── api/                 # API configuration and services
+│   ├── axios.ts        # Axios configuration
+│   └── auth.ts         # Authentication API calls
+├── components/          # React components
+│   ├── Login.tsx       # Login form
+│   ├── Register.tsx    # Registration form
+│   ├── InterviewDashboard.tsx  # Main dashboard
+│   └── ProtectedRoute.tsx      # Route protection
+├── contexts/           # React contexts
+│   └── AuthContext.tsx # Authentication context
+├── styles/            # Styling
+│   ├── GlobalStyles.ts # Global CSS
+│   ├── theme.ts       # Theme configuration
+│   └── styled.d.ts    # TypeScript declarations
+└── App.tsx            # Main application component
+```
+
+## API Integration
+
+The frontend communicates with the backend API at `http://localhost:3001`:
+
+- `POST /auth/register` - User registration
+- `POST /auth/login` - User login
+- `GET /auth/profile` - Get user profile
+- `GET /users` - Get all users (protected)
+
+## Authentication Flow
+
+1. User visits the application
+2. If not authenticated, redirected to login page
+3. User can register or login
+4. Upon successful authentication, redirected to interview dashboard
+5. JWT token stored in localStorage
+6. Token automatically included in API requests
+7. On token expiration, user redirected to login
+
+## Environment Variables
+
+The API base URL is configured in `src/api/axios.ts`. To change it:
+
+```typescript
+const API_BASE_URL = 'your-api-url';
 ```
