@@ -6,100 +6,141 @@ import QuestionDisplay from './QuestionDisplay';
 import AudioControls from './AudioControls';
 import InterviewProgress from './InterviewProgress';
 import InterviewControls from './InterviewControls';
+import type { Interview } from '../api/interviews';
 
 const Container = styled.div`
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 2rem;
+  background: ${props => props.theme.colors.light};
 `;
 
-const SessionCard = styled.div`
+const Header = styled.header`
   background: white;
-  border-radius: ${props => props.theme.borderRadius.lg};
-  box-shadow: ${props => props.theme.shadows.lg};
-  max-width: 1200px;
-  margin: 0 auto;
-  overflow: hidden;
-`;
-
-const Header = styled.div`
-  background: ${props => props.theme.colors.primary};
-  color: white;
-  padding: 1.5rem 2rem;
+  padding: 1rem 2rem;
+  box-shadow: ${props => props.theme.shadows.sm};
   display: flex;
   justify-content: space-between;
   align-items: center;
 `;
 
+const BackButton = styled.button`
+  background: ${props => props.theme.colors.light};
+  color: ${props => props.theme.colors.dark};
+  padding: 0.5rem 1rem;
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  &:hover {
+    background: #f8f9fa;
+  }
+`;
+
 const Title = styled.h1`
-  margin: 0;
+  color: ${props => props.theme.colors.primary};
   font-size: 1.5rem;
 `;
 
-const StatusBadge = styled.div<{ status: string }>`
-  background: ${props => {
-    switch (props.status) {
-      case 'in_progress': return props.theme.colors.success;
-      case 'paused': return props.theme.colors.warning;
-      case 'completed': return props.theme.colors.info;
-      default: return props.theme.colors.gray;
-    }
-  }};
-  color: white;
-  padding: 0.5rem 1rem;
-  border-radius: ${props => props.theme.borderRadius.md};
-  font-size: 0.9rem;
-  text-transform: capitalize;
+const Main = styled.main`
+  padding: 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
 `;
 
-const Content = styled.div`
+const SessionContainer = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 2rem;
+  margin-bottom: 2rem;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const QuestionSection = styled.div`
+  background: white;
+  border-radius: ${props => props.theme.borderRadius.lg};
   padding: 2rem;
+  box-shadow: ${props => props.theme.shadows.sm};
+`;
+
+const AnswerSection = styled.div`
+  background: white;
+  border-radius: ${props => props.theme.borderRadius.lg};
+  padding: 2rem;
+  box-shadow: ${props => props.theme.shadows.sm};
+`;
+
+const AnswerTextarea = styled.textarea`
+  width: 100%;
+  min-height: 200px;
+  padding: 1rem;
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+  font-family: inherit;
+
+  &:focus {
+    outline: none;
+    border-color: ${props => props.theme.colors.primary};
+    box-shadow: 0 0 0 3px ${props => props.theme.colors.primary}20;
+  }
+`;
+
+const SubmitButton = styled.button<{ disabled?: boolean }>`
+  background: ${props => props.disabled ? props.theme.colors.light : props.theme.colors.primary};
+  color: ${props => props.disabled ? props.theme.colors.textSecondary : 'white'};
+  padding: 1rem 2rem;
+  border: none;
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: ${props => props.disabled ? 'not-allowed' : 'pointer'};
+  transition: all 0.3s ease;
+  margin-top: 1rem;
+
+  &:hover:not(:disabled) {
+    background: #0056b3;
+  }
+`;
+
+const LoadingMessage = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: ${props => props.theme.colors.textSecondary};
 `;
 
 const ErrorMessage = styled.div`
   background: #f8d7da;
-  color: ${props => props.theme.colors.danger};
-  border: 1px solid #f5c6cb;
+  color: #721c24;
   padding: 1rem;
   border-radius: ${props => props.theme.borderRadius.md};
   margin-bottom: 1rem;
 `;
 
-const LoadingSpinner = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 200px;
-  
-  &::after {
-    content: '';
-    width: 40px;
-    height: 40px;
-    border: 4px solid #f3f3f3;
-    border-top: 4px solid ${props => props.theme.colors.primary};
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-  }
+const SuccessMessage = styled.div`
+  background: #d4edda;
+  color: #155724;
+  padding: 1rem;
+  border-radius: ${props => props.theme.borderRadius.md};
+  margin-bottom: 1rem;
 `;
 
-const InterviewSession: React.FC = () => {
-  const {
-    currentSession,
-    progress,
-    loading,
-    error,
-    submitAnswer,
-    nextQuestion,
-    pauseInterview,
-    resumeInterview,
-    endInterview,
-  } = useInterview();
+interface InterviewSessionProps {
+  interview: Interview;
+  onBack: () => void;
+  onComplete: () => void;
+}
 
+const InterviewSession: React.FC<InterviewSessionProps> = ({
+  interview,
+  onBack,
+  onComplete,
+}) => {
+  const { submitAnswer, error } = useInterview();
   const {
     transcript,
     isListening,
@@ -111,6 +152,17 @@ const InterviewSession: React.FC = () => {
   } = useNativeSpeechRecognition();
 
   const [currentAnswer, setCurrentAnswer] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedAnswers, setSubmittedAnswers] = useState<Set<number>>(new Set());
+  const [lastSubmission, setLastSubmission] = useState<{
+    questionId: number;
+    answer: string;
+    timestamp: Date;
+  } | null>(null);
+
+  const currentQuestion = interview.questions?.[interview.currentQuestionIndex];
+  const isLastQuestion = interview.currentQuestionIndex >= (interview.totalQuestions - 1);
+  const isInterviewComplete = interview.status === 'completed';
 
   useEffect(() => {
     if (transcript) {
@@ -120,137 +172,158 @@ const InterviewSession: React.FC = () => {
     }
   }, [transcript]);
 
-  const handleAnswerSubmit = () => {
-    if (currentSession && currentAnswer.trim()) {
-      // Clean the transcript one more time before submitting
-      const cleanAnswer = currentAnswer.replace(/\s*\[interim\]\s*$/, '').trim();
-      if (cleanAnswer) {
-        submitAnswer({
-          questionId: currentSession.questions[currentSession.currentQuestionIndex].id,
-          transcript: cleanAnswer,
-          duration: 0, // This would be calculated based on recording time
-          confidence: 0.9, // This would come from speech recognition
-        });
-        setCurrentAnswer('');
-        resetTranscript();
-      }
-    }
-  };
+  const handleAnswerSubmit = async () => {
+    if (!currentQuestion || !currentAnswer.trim() || isSubmitting) return;
 
-  const handleReset = () => {
-    setCurrentAnswer('');
-    resetTranscript();
+    try {
+      setIsSubmitting(true);
+      
+      const result = await submitAnswer(interview.id, currentQuestion.id, {
+        transcript: currentAnswer.trim(),
+        duration: 0, // This would be calculated based on recording time
+        confidence: 0.9, // This would come from speech recognition
+      });
+
+      setSubmittedAnswers(prev => new Set([...prev, currentQuestion.id]));
+      setLastSubmission({
+        questionId: currentQuestion.id,
+        answer: currentAnswer.trim(),
+        timestamp: new Date(),
+      });
+
+      // Clear the answer
+      setCurrentAnswer('');
+      resetTranscript();
+
+      // If interview is complete, show completion message
+      if (result.isComplete) {
+        setTimeout(() => {
+          onComplete();
+        }, 2000);
+      }
+    } catch (error) {
+      console.error('Failed to submit answer:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleNextQuestion = () => {
     if (currentAnswer.trim()) {
       handleAnswerSubmit();
+    } else {
+      // Move to next question without submitting
+      // This would need to be implemented in the context
     }
-    nextQuestion();
   };
 
-  if (loading) {
+  const isAnswerSubmitted = currentQuestion ? submittedAnswers.has(currentQuestion.id) : false;
+  const canSubmit = currentAnswer.trim().length > 0 && !isSubmitting && !isAnswerSubmitted;
+
+  if (isInterviewComplete) {
     return (
       <Container>
-        <SessionCard>
-          <Content>
-            <LoadingSpinner />
-          </Content>
-        </SessionCard>
+        <Header>
+          <BackButton onClick={onBack}>← Back to Dashboard</BackButton>
+          <Title>Interview Complete</Title>
+        </Header>
+        <Main>
+          <SuccessMessage>
+            🎉 Congratulations! You have completed the interview. 
+            Your responses have been evaluated and saved.
+          </SuccessMessage>
+        </Main>
       </Container>
     );
   }
-
-  if (error || speechError) {
-    return (
-      <Container>
-        <SessionCard>
-          <Content>
-            <ErrorMessage>
-              {error || speechError}
-            </ErrorMessage>
-          </Content>
-        </SessionCard>
-      </Container>
-    );
-  }
-
-  if (!currentSession) {
-    return (
-      <Container>
-        <SessionCard>
-          <Content>
-            <ErrorMessage>
-              No interview session found. Please start a new interview.
-            </ErrorMessage>
-          </Content>
-        </SessionCard>
-      </Container>
-    );
-  }
-
-  const currentQuestion = currentSession.questions[currentSession.currentQuestionIndex];
-  const isLastQuestion = currentSession.currentQuestionIndex === currentSession.totalQuestions - 1;
 
   return (
     <Container>
-      <SessionCard>
-        <Header>
-          <Title>AI Interview Session</Title>
-          <StatusBadge status={currentSession.status}>
-            {currentSession.status.replace('_', ' ')}
-          </StatusBadge>
-        </Header>
+      <Header>
+        <BackButton onClick={onBack}>← Back to Dashboard</BackButton>
+        <Title>{interview.title}</Title>
+      </Header>
 
-        <Content>
-          {progress && <InterviewProgress progress={progress} />}
-          
-          <QuestionDisplay
-            question={currentQuestion}
-            questionNumber={currentSession.currentQuestionIndex + 1}
-            totalQuestions={currentSession.totalQuestions}
-          />
+      <Main>
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+        
+        {lastSubmission && (
+          <SuccessMessage>
+            ✅ Answer submitted successfully! 
+            {lastSubmission.timestamp.toLocaleTimeString()}
+          </SuccessMessage>
+        )}
 
-          <AudioControls
-            isListening={isListening}
-            isSupported={isSupported}
-            onStartListening={startListening}
-            onStopListening={stopListening}
-            onReset={handleReset}
-          />
+        <InterviewProgress
+          currentQuestion={interview.currentQuestionIndex + 1}
+          totalQuestions={interview.totalQuestions}
+          timeLimit={interview.timeLimitMinutes}
+          isActive={interview.status === 'in_progress'}
+        />
 
-          <div style={{ marginTop: '2rem' }}>
-            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>
-              Your Answer:
-            </label>
-            <textarea
-              value={currentAnswer}
-              onChange={(e) => setCurrentAnswer(e.target.value)}
-              placeholder="Type your answer here or use voice recognition..."
-              style={{
-                width: '100%',
-                minHeight: '120px',
-                padding: '1rem',
-                border: '1px solid #ddd',
-                borderRadius: '8px',
-                fontSize: '1rem',
-                fontFamily: 'inherit',
-                resize: 'vertical',
-              }}
+        <SessionContainer>
+          <QuestionSection>
+            {currentQuestion ? (
+              <QuestionDisplay
+                question={currentQuestion}
+                questionNumber={interview.currentQuestionIndex + 1}
+                isAnswered={isAnswerSubmitted}
+              />
+            ) : (
+              <LoadingMessage>Loading question...</LoadingMessage>
+            )}
+          </QuestionSection>
+
+          <AnswerSection>
+            <AudioControls
+              isListening={isListening}
+              isSupported={isSupported}
+              onStartListening={startListening}
+              onStopListening={stopListening}
+              onReset={resetTranscript}
+              error={speechError}
             />
-          </div>
 
-          <InterviewControls
-            isPaused={currentSession.status === 'paused'}
-            isLastQuestion={isLastQuestion}
-            onPause={pauseInterview}
-            onResume={resumeInterview}
-            onNext={handleNextQuestion}
-            onEnd={endInterview}
-            canSubmit={currentAnswer.trim().length > 0}
-          />
-        </Content>
-      </SessionCard>
+            <div style={{ marginTop: '2rem' }}>
+              <h3 style={{ marginBottom: '1rem', color: '#333' }}>Your Answer:</h3>
+              <AnswerTextarea
+                value={currentAnswer}
+                onChange={(e) => setCurrentAnswer(e.target.value)}
+                placeholder="Your answer will appear here as you speak, or you can type directly..."
+                disabled={isAnswerSubmitted}
+              />
+              
+              <SubmitButton
+                onClick={handleAnswerSubmit}
+                disabled={!canSubmit}
+              >
+                {isSubmitting ? 'Submitting...' : 'Submit Answer'}
+              </SubmitButton>
+
+              {isAnswerSubmitted && (
+                <div style={{ 
+                  marginTop: '1rem', 
+                  padding: '1rem', 
+                  background: '#d4edda', 
+                  color: '#155724',
+                  borderRadius: '8px',
+                  textAlign: 'center'
+                }}>
+                  ✅ Answer submitted successfully!
+                </div>
+              )}
+            </div>
+          </AnswerSection>
+        </SessionContainer>
+
+        <InterviewControls
+          onNext={handleNextQuestion}
+          onPause={() => {}} // Not implemented yet
+          onEnd={() => onComplete()}
+          canGoNext={!isLastQuestion && isAnswerSubmitted}
+          isLastQuestion={isLastQuestion}
+        />
+      </Main>
     </Container>
   );
 };

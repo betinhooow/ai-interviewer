@@ -1,57 +1,40 @@
-export interface Question {
-  id: string;
-  text: string;
-  category: 'technical' | 'behavioral' | 'system_design' | 'coding';
-  difficulty: 'easy' | 'medium' | 'hard';
-  expectedKeywords?: string[];
-  timeLimit?: number; // in seconds
-}
+// Re-export types from the API for convenience
+export type {
+  Interview,
+  Question,
+  Answer,
+  CreateInterviewRequest,
+  SubmitAnswerRequest,
+  InterviewResults,
+  SubmitAnswerResponse,
+} from '../api/interviews';
 
-export interface Answer {
-  id: string;
-  questionId: string;
-  transcript: string;
-  audioUrl?: string;
-  timestamp: Date;
-  duration: number; // in seconds
-  confidence?: number; // speech recognition confidence
-}
-
-export interface InterviewSession {
-  id: string;
-  userId: number;
-  status: 'not_started' | 'in_progress' | 'paused' | 'completed' | 'cancelled';
-  currentQuestionIndex: number;
+// Additional types for UI components
+export interface InterviewSettingsType {
+  title: string;
+  type: 'technical' | 'behavioral' | 'mixed';
+  description?: string;
   totalQuestions: number;
-  startTime?: Date;
-  endTime?: Date;
-  questions: Question[];
-  answers: Answer[];
-  createdAt: Date;
-  updatedAt: Date;
+  timeLimitMinutes: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  topics?: string[];
 }
 
 export interface InterviewProgress {
   currentQuestion: number;
   totalQuestions: number;
-  completedQuestions: number;
-  timeElapsed: number; // in seconds
-  estimatedTimeRemaining?: number; // in seconds
+  timeLimit: number;
+  isActive: boolean;
+  timeRemaining?: number;
 }
 
-export interface SpeechRecognitionResult {
-  transcript: string;
-  confidence: number;
-  isFinal: boolean;
+export interface InterviewSession {
+  id: string;
+  interviewId: number;
+  status: 'pending' | 'in_progress' | 'completed' | 'paused';
+  currentQuestionIndex: number;
+  questions: import('../api/interviews').Question[];
+  answers: import('../api/interviews').Answer[];
+  startedAt?: Date;
+  completedAt?: Date;
 }
-
-export interface InterviewSettings {
-  enableVoiceRecognition: boolean;
-  enableRealTimeTranscription: boolean;
-  questionTimeLimit: number; // in seconds
-  allowRetry: boolean;
-  allowPause: boolean;
-  categories: Question['category'][];
-  difficulty: Question['difficulty'][];
-}
-

@@ -1,6 +1,5 @@
 import React from 'react';
 import styled from 'styled-components';
-import type { InterviewProgress as InterviewProgressType } from '../types/interview';
 
 const Container = styled.div`
   background: white;
@@ -49,56 +48,61 @@ const ProgressBar = styled.div`
 `;
 
 const ProgressFill = styled.div<{ percentage: number }>`
-  background: linear-gradient(90deg, ${props => props.theme.colors.primary}, ${props => props.theme.colors.success});
+  background: ${props => props.theme.colors.primary};
   height: 100%;
   width: ${props => props.percentage}%;
   transition: width 0.3s ease;
-  border-radius: ${props => props.theme.borderRadius.md};
 `;
 
-const TimeInfo = styled.div`
-  display: flex;
-  justify-content: space-between;
+const StatusIndicator = styled.div<{ isActive: boolean }>`
+  display: inline-flex;
   align-items: center;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid ${props => props.theme.colors.lightGray};
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 0.9rem;
+  font-weight: 500;
+  background: ${props => props.isActive ? '#d4edda' : '#f8f9fa'};
+  color: ${props => props.isActive ? '#155724' : '#6c757d'};
 `;
 
-const TimeItem = styled.div`
-  text-align: center;
-`;
+const Dot = styled.div<{ isActive: boolean }>`
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: ${props => props.isActive ? '#28a745' : '#6c757d'};
+  animation: ${props => props.isActive ? 'pulse 2s infinite' : 'none'};
 
-const TimeValue = styled.div`
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: ${props => props.theme.colors.dark};
-`;
-
-const TimeLabel = styled.div`
-  color: ${props => props.theme.colors.gray};
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-`;
-
-const formatTime = (seconds: number): string => {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  @keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
   }
-  return `${minutes}:${secs.toString().padStart(2, '0')}`;
-};
+`;
 
 interface InterviewProgressProps {
-  progress: InterviewProgressType;
+  currentQuestion: number;
+  totalQuestions: number;
+  timeLimit: number;
+  isActive: boolean;
 }
 
-const InterviewProgress: React.FC<InterviewProgressProps> = ({ progress }) => {
-  const completionPercentage = (progress.completedQuestions / progress.totalQuestions) * 100;
+const InterviewProgress: React.FC<InterviewProgressProps> = ({
+  currentQuestion,
+  totalQuestions,
+  timeLimit,
+  isActive,
+}) => {
+  const completionPercentage = (currentQuestion / totalQuestions) * 100;
+
+  const formatTime = (minutes: number): string => {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    if (hours > 0) {
+      return `${hours}h ${mins}m`;
+    }
+    return `${mins}m`;
+  };
 
   return (
     <Container>
@@ -106,46 +110,33 @@ const InterviewProgress: React.FC<InterviewProgressProps> = ({ progress }) => {
       
       <ProgressGrid>
         <ProgressItem>
-          <ProgressValue>{progress.currentQuestion}</ProgressValue>
+          <ProgressValue>{currentQuestion}</ProgressValue>
           <ProgressLabel>Current Question</ProgressLabel>
         </ProgressItem>
         
         <ProgressItem>
-          <ProgressValue>{progress.totalQuestions}</ProgressValue>
+          <ProgressValue>{totalQuestions}</ProgressValue>
           <ProgressLabel>Total Questions</ProgressLabel>
         </ProgressItem>
         
         <ProgressItem>
-          <ProgressValue>{progress.completedQuestions}</ProgressValue>
-          <ProgressLabel>Completed</ProgressLabel>
+          <ProgressValue>{formatTime(timeLimit)}</ProgressValue>
+          <ProgressLabel>Time Limit</ProgressLabel>
         </ProgressItem>
         
         <ProgressItem>
-          <ProgressValue>{Math.round(completionPercentage)}%</ProgressValue>
-          <ProgressLabel>Progress</ProgressLabel>
+          <StatusIndicator isActive={isActive}>
+            <Dot isActive={isActive} />
+            {isActive ? 'In Progress' : 'Paused'}
+          </StatusIndicator>
         </ProgressItem>
       </ProgressGrid>
 
       <ProgressBar>
         <ProgressFill percentage={completionPercentage} />
       </ProgressBar>
-
-      <TimeInfo>
-        <TimeItem>
-          <TimeValue>{formatTime(progress.timeElapsed)}</TimeValue>
-          <TimeLabel>Time Elapsed</TimeLabel>
-        </TimeItem>
-        
-        {progress.estimatedTimeRemaining && (
-          <TimeItem>
-            <TimeValue>{formatTime(progress.estimatedTimeRemaining)}</TimeValue>
-            <TimeLabel>Estimated Remaining</TimeLabel>
-          </TimeItem>
-        )}
-      </TimeInfo>
     </Container>
   );
 };
 
 export default InterviewProgress;
-

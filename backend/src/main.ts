@@ -14,4 +14,4 @@ async function bootstrap() {
   await app.listen(appConfig.port);
   console.log(`Application is running on: http://localhost:${appConfig.port}`);
 }
-bootstrap();
+void bootstrap();

@@ -1,36 +1,30 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import type { 
-  InterviewSession, 
-  Question, 
-  Answer, 
-  InterviewProgress, 
-  InterviewSettings 
-} from '../types/interview';
+import { interviewsApi, type Interview, type Question, type Answer, type CreateInterviewRequest, type SubmitAnswerRequest } from '../api/interviews';
 
 interface InterviewContextType {
-  // Session state
-  currentSession: InterviewSession | null;
-  isInterviewActive: boolean;
+  // Interview data
+  interviews: Interview[];
+  currentInterview: Interview | null;
   
-  // Interview flow
-  startInterview: (settings: InterviewSettings) => Promise<void>;
-  pauseInterview: () => void;
-  resumeInterview: () => void;
-  endInterview: () => void;
-  nextQuestion: () => void;
-  previousQuestion: () => void;
+  // Interview management
+  createInterview: (data: CreateInterviewRequest) => Promise<Interview>;
+  startInterview: (id: number) => Promise<void>;
+  pauseInterview: (id: number) => Promise<void>;
+  resumeInterview: (id: number) => Promise<void>;
+  completeInterview: (id: number) => Promise<void>;
+  deleteInterview: (id: number) => Promise<void>;
   
   // Answer management
-  submitAnswer: (answer: Omit<Answer, 'id' | 'timestamp'>) => void;
-  updateAnswer: (answerId: string, updates: Partial<Answer>) => void;
+  submitAnswer: (interviewId: number, questionId: number, answer: SubmitAnswerRequest) => Promise<{
+    answer: Answer;
+    nextQuestion?: Question;
+    isComplete: boolean;
+  }>;
   
-  // Progress tracking
-  progress: InterviewProgress | null;
-  
-  // Settings
-  settings: InterviewSettings | null;
-  updateSettings: (updates: Partial<InterviewSettings>) => void;
+  // Data fetching
+  loadInterviews: () => Promise<void>;
+  loadInterview: (id: number) => Promise<void>;
   
   // Loading states
   loading: boolean;
@@ -51,186 +45,185 @@ interface InterviewProviderProps {
   children: ReactNode;
 }
 
-const defaultSettings: InterviewSettings = {
-  enableVoiceRecognition: true,
-  enableRealTimeTranscription: true,
-  questionTimeLimit: 300, // 5 minutes
-  allowRetry: true,
-  allowPause: true,
-  categories: ['technical', 'behavioral'],
-  difficulty: ['easy', 'medium', 'hard'],
-};
-
 export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }) => {
-  const [currentSession, setCurrentSession] = useState<InterviewSession | null>(null);
-  const [settings, setSettings] = useState<InterviewSettings>(defaultSettings);
+  const [interviews, setInterviews] = useState<Interview[]>([]);
+  const [currentInterview, setCurrentInterview] = useState<Interview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isInterviewActive = currentSession?.status === 'in_progress';
-
-  const calculateProgress = useCallback((session: InterviewSession): InterviewProgress => {
-    const now = new Date();
-    const startTime = session.startTime ? new Date(session.startTime) : now;
-    const timeElapsed = Math.floor((now.getTime() - startTime.getTime()) / 1000);
-    
-    return {
-      currentQuestion: session.currentQuestionIndex + 1,
-      totalQuestions: session.totalQuestions,
-      completedQuestions: session.answers.length,
-      timeElapsed,
-      estimatedTimeRemaining: session.questions.length > 0 
-        ? (session.questions.length - session.currentQuestionIndex) * (settings.questionTimeLimit || 300)
-        : undefined,
-    };
-  }, [settings.questionTimeLimit]);
-
-  const progress = currentSession ? calculateProgress(currentSession) : null;
-
-  const startInterview = useCallback(async (interviewSettings: InterviewSettings) => {
-    setLoading(true);
-    setError(null);
-    
+  const loadInterviews = useCallback(async () => {
     try {
-      // Mock questions for now - in real app, fetch from API
-      const mockQuestions: Question[] = [
-        {
-          id: '1',
-          text: 'Tell me about yourself and your experience with React.',
-          category: 'technical',
-          difficulty: 'easy',
-          expectedKeywords: ['react', 'javascript', 'frontend', 'experience'],
-          timeLimit: 300,
-        },
-        {
-          id: '2',
-          text: 'How would you handle state management in a large React application?',
-          category: 'technical',
-          difficulty: 'medium',
-          expectedKeywords: ['state', 'management', 'redux', 'context', 'hooks'],
-          timeLimit: 300,
-        },
-        {
-          id: '3',
-          text: 'Describe a challenging project you worked on and how you overcame obstacles.',
-          category: 'behavioral',
-          difficulty: 'medium',
-          expectedKeywords: ['challenge', 'project', 'problem', 'solution'],
-          timeLimit: 300,
-        },
-      ];
-
-      const newSession: InterviewSession = {
-        id: `session_${Date.now()}`,
-        userId: 1, // This would come from auth context
-        status: 'in_progress',
-        currentQuestionIndex: 0,
-        totalQuestions: mockQuestions.length,
-        startTime: new Date(),
-        questions: mockQuestions,
-        answers: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      setCurrentSession(newSession);
-      setSettings(interviewSettings);
+      setLoading(true);
+      setError(null);
+      const data = await interviewsApi.getAll();
+      setInterviews(data);
     } catch (err) {
-      setError('Failed to start interview');
-      console.error('Interview start error:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load interviews');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const pauseInterview = useCallback(() => {
-    if (currentSession) {
-      setCurrentSession(prev => prev ? { ...prev, status: 'paused' } : null);
+  const loadInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await interviewsApi.getById(id);
+      setCurrentInterview(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load interview');
+    } finally {
+      setLoading(false);
     }
-  }, [currentSession]);
-
-  const resumeInterview = useCallback(() => {
-    if (currentSession) {
-      setCurrentSession(prev => prev ? { ...prev, status: 'in_progress' } : null);
-    }
-  }, [currentSession]);
-
-  const endInterview = useCallback(() => {
-    if (currentSession) {
-      setCurrentSession(prev => prev ? { 
-        ...prev, 
-        status: 'completed',
-        endTime: new Date()
-      } : null);
-    }
-  }, [currentSession]);
-
-  const nextQuestion = useCallback(() => {
-    if (currentSession && currentSession.currentQuestionIndex < currentSession.totalQuestions - 1) {
-      setCurrentSession(prev => prev ? {
-        ...prev,
-        currentQuestionIndex: prev.currentQuestionIndex + 1,
-        updatedAt: new Date(),
-      } : null);
-    }
-  }, [currentSession]);
-
-  const previousQuestion = useCallback(() => {
-    if (currentSession && currentSession.currentQuestionIndex > 0) {
-      setCurrentSession(prev => prev ? {
-        ...prev,
-        currentQuestionIndex: prev.currentQuestionIndex - 1,
-        updatedAt: new Date(),
-      } : null);
-    }
-  }, [currentSession]);
-
-  const submitAnswer = useCallback((answerData: Omit<Answer, 'id' | 'timestamp'>) => {
-    if (currentSession) {
-      const newAnswer: Answer = {
-        ...answerData,
-        id: `answer_${Date.now()}`,
-        timestamp: new Date(),
-      };
-
-      setCurrentSession(prev => prev ? {
-        ...prev,
-        answers: [...prev.answers, newAnswer],
-        updatedAt: new Date(),
-      } : null);
-    }
-  }, [currentSession]);
-
-  const updateAnswer = useCallback((answerId: string, updates: Partial<Answer>) => {
-    if (currentSession) {
-      setCurrentSession(prev => prev ? {
-        ...prev,
-        answers: prev.answers.map(answer => 
-          answer.id === answerId ? { ...answer, ...updates } : answer
-        ),
-        updatedAt: new Date(),
-      } : null);
-    }
-  }, [currentSession]);
-
-  const updateSettings = useCallback((updates: Partial<InterviewSettings>) => {
-    setSettings(prev => ({ ...prev, ...updates }));
   }, []);
 
+  const createInterview = useCallback(async (data: CreateInterviewRequest): Promise<Interview> => {
+    try {
+      setLoading(true);
+      setError(null);
+      const interview = await interviewsApi.create(data);
+      setInterviews(prev => [interview, ...prev]);
+      return interview;
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create interview';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const startInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const interview = await interviewsApi.start(id);
+      setCurrentInterview(interview);
+      setInterviews(prev => prev.map(i => i.id === id ? interview : i));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start interview');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const pauseInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const interview = await interviewsApi.pause(id);
+      setCurrentInterview(interview);
+      setInterviews(prev => prev.map(i => i.id === id ? interview : i));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to pause interview');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const resumeInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const interview = await interviewsApi.resume(id);
+      setCurrentInterview(interview);
+      setInterviews(prev => prev.map(i => i.id === id ? interview : i));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to resume interview');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const completeInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const interview = await interviewsApi.complete(id);
+      setCurrentInterview(interview);
+      setInterviews(prev => prev.map(i => i.id === id ? interview : i));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to complete interview');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const deleteInterview = useCallback(async (id: number) => {
+    try {
+      setLoading(true);
+      setError(null);
+      await interviewsApi.delete(id);
+      setInterviews(prev => prev.filter(i => i.id !== id));
+      if (currentInterview?.id === id) {
+        setCurrentInterview(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete interview');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentInterview]);
+
+  const submitAnswer = useCallback(async (
+    interviewId: number,
+    questionId: number,
+    answer: SubmitAnswerRequest,
+  ) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const result = await interviewsApi.submitAnswer(interviewId, questionId, answer);
+      
+      // Update current interview with new question if provided
+      if (result.nextQuestion) {
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            questions: [...(prev.questions || []), result.nextQuestion!],
+            currentQuestionIndex: prev.currentQuestionIndex + 1,
+          };
+        });
+      } else if (result.isComplete) {
+        // Interview is complete, update status
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            status: 'completed',
+            completedAt: new Date().toISOString(),
+          };
+        });
+      }
+      
+      return result;
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to submit answer';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Load interviews on mount
+  useEffect(() => {
+    loadInterviews();
+  }, [loadInterviews]);
+
   const value: InterviewContextType = {
-    currentSession,
-    isInterviewActive,
+    interviews,
+    currentInterview,
+    createInterview,
     startInterview,
     pauseInterview,
     resumeInterview,
-    endInterview,
-    nextQuestion,
-    previousQuestion,
+    completeInterview,
+    deleteInterview,
     submitAnswer,
-    updateAnswer,
-    progress,
-    settings,
-    updateSettings,
+    loadInterviews,
+    loadInterview,
     loading,
     error,
   };

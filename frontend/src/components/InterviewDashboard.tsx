@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useAuth } from '../contexts/AuthContext';
 import { useInterview } from '../contexts/InterviewContext';
@@ -55,100 +55,248 @@ const Main = styled.main`
   margin: 0 auto;
 `;
 
-const WelcomeCard = styled.div`
+const Section = styled.section`
   background: white;
-  padding: 2rem;
   border-radius: ${props => props.theme.borderRadius.lg};
-  box-shadow: ${props => props.theme.shadows.md};
+  padding: 2rem;
+  margin-bottom: 2rem;
+  box-shadow: ${props => props.theme.shadows.sm};
+`;
+
+const SectionTitle = styled.h2`
+  color: ${props => props.theme.colors.dark};
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+`;
+
+const InterviewList = styled.div`
+  display: grid;
+  gap: 1rem;
   margin-bottom: 2rem;
 `;
 
-const WelcomeTitle = styled.h2`
-  color: ${props => props.theme.colors.dark};
-  margin-bottom: 1rem;
-`;
-
-const WelcomeText = styled.p`
-  color: ${props => props.theme.colors.gray};
-  font-size: 1.1rem;
-  line-height: 1.6;
-`;
-
-const FeaturesGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 2rem;
-  margin-top: 2rem;
-`;
-
-const FeatureCard = styled.div`
-  background: white;
-  padding: 2rem;
-  border-radius: ${props => props.theme.borderRadius.lg};
-  box-shadow: ${props => props.theme.shadows.md};
-  text-align: center;
-  transition: transform 0.3s ease;
+const InterviewCard = styled.div`
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  padding: 1.5rem;
+  transition: all 0.3s ease;
+  cursor: pointer;
 
   &:hover {
-    transform: translateY(-5px);
+    border-color: ${props => props.theme.colors.primary};
+    box-shadow: ${props => props.theme.shadows.md};
   }
 `;
 
-const FeatureIcon = styled.div`
-  width: 60px;
-  height: 60px;
-  background: ${props => props.theme.colors.primary};
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 1rem;
-  font-size: 1.5rem;
-  color: white;
-`;
-
-const FeatureTitle = styled.h3`
+const InterviewTitle = styled.h3`
   color: ${props => props.theme.colors.dark};
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 `;
 
-const FeatureDescription = styled.p`
-  color: ${props => props.theme.colors.gray};
-  line-height: 1.6;
+const InterviewMeta = styled.div`
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
+const StatusBadge = styled.span<{ status: string }>`
+  padding: 0.25rem 0.75rem;
+  border-radius: ${props => props.theme.borderRadius.sm};
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  
+  ${props => {
+    switch (props.status) {
+      case 'pending':
+        return `background: #f8f9fa; color: #6c757d;`;
+      case 'in_progress':
+        return `background: #d4edda; color: #155724;`;
+      case 'completed':
+        return `background: #d1ecf1; color: #0c5460;`;
+      case 'paused':
+        return `background: #fff3cd; color: #856404;`;
+      default:
+        return `background: #f8f9fa; color: #6c757d;`;
+    }
+  }}
+`;
+
+const InterviewActions = styled.div`
+  display: flex;
+  gap: 0.5rem;
+`;
+
+const ActionButton = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: ${props => props.theme.borderRadius.sm};
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+
+  ${props => {
+    switch (props.variant) {
+      case 'primary':
+        return `
+          background: ${props.theme.colors.primary};
+          color: white;
+          &:hover { background: #0056b3; }
+        `;
+      case 'danger':
+        return `
+          background: ${props.theme.colors.danger};
+          color: white;
+          &:hover { background: #c82333; }
+        `;
+      default:
+        return `
+          background: ${props.theme.colors.light};
+          color: ${props.theme.colors.dark};
+          border: 1px solid ${props.theme.colors.border};
+          &:hover { background: #f8f9fa; }
+        `;
+    }
+  }}
+`;
+
+const CreateButton = styled.button`
+  background: ${props => props.theme.colors.primary};
+  color: white;
+  padding: 1rem 2rem;
+  border: none;
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  margin-bottom: 2rem;
+
+  &:hover {
+    background: #0056b3;
+  }
+`;
+
+const LoadingMessage = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
+const ErrorMessage = styled.div`
+  background: #f8d7da;
+  color: #721c24;
+  padding: 1rem;
+  border-radius: ${props => props.theme.borderRadius.md};
+  margin-bottom: 1rem;
 `;
 
 const InterviewDashboard: React.FC = () => {
   const { user, logout } = useAuth();
-  const { isInterviewActive, startInterview } = useInterview();
-  const [showSettings, setShowSettings] = useState(false);
+  const {
+    interviews,
+    currentInterview,
+    loading,
+    error,
+    createInterview,
+    startInterview,
+    pauseInterview,
+    resumeInterview,
+    deleteInterview,
+    loadInterviews,
+  } = useInterview();
 
-  const handleStartInterview = (settings: any) => {
-    startInterview(settings);
-    setShowSettings(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showSession, setShowSession] = useState(false);
+
+  useEffect(() => {
+    loadInterviews();
+  }, [loadInterviews]);
+
+  const handleCreateInterview = async (settings: any) => {
+    try {
+      await createInterview({
+        title: settings.title || 'Technical Interview',
+        type: settings.type || 'technical',
+        description: settings.description,
+        totalQuestions: settings.totalQuestions || 5,
+        timeLimitMinutes: settings.timeLimitMinutes || 30,
+        settings,
+      });
+      setShowSettings(false);
+      setShowSession(true);
+    } catch (error) {
+      console.error('Failed to create interview:', error);
+    }
   };
 
-  if (isInterviewActive) {
-    return <InterviewSession />;
+  const handleStartInterview = async (id: number) => {
+    try {
+      await startInterview(id);
+      setShowSession(true);
+    } catch (error) {
+      console.error('Failed to start interview:', error);
+    }
+  };
+
+  const handlePauseInterview = async (id: number) => {
+    try {
+      await pauseInterview(id);
+    } catch (error) {
+      console.error('Failed to pause interview:', error);
+    }
+  };
+
+  const handleResumeInterview = async (id: number) => {
+    try {
+      await resumeInterview(id);
+    } catch (error) {
+      console.error('Failed to resume interview:', error);
+    }
+  };
+
+
+  const handleDeleteInterview = async (id: number) => {
+    if (window.confirm('Are you sure you want to delete this interview?')) {
+      try {
+        await deleteInterview(id);
+      } catch (error) {
+        console.error('Failed to delete interview:', error);
+      }
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'pending': return 'pending';
+      case 'in_progress': return 'in_progress';
+      case 'completed': return 'completed';
+      case 'paused': return 'paused';
+      default: return 'pending';
+    }
+  };
+
+  if (showSession && currentInterview) {
+    return (
+      <InterviewSession
+        interview={currentInterview}
+        onBack={() => setShowSession(false)}
+        onComplete={() => {
+          setShowSession(false);
+          loadInterviews();
+        }}
+      />
+    );
   }
 
   if (showSettings) {
     return (
-      <Container>
-        <Header>
-          <Logo>AI Interviewer</Logo>
-          <UserInfo>
-            <UserName>Welcome, {user?.name}</UserName>
-            <LogoutButton onClick={logout}>Logout</LogoutButton>
-          </UserInfo>
-        </Header>
-        
-        <Main>
-          <InterviewSettings
-            onStart={handleStartInterview}
-            onCancel={() => setShowSettings(false)}
-          />
-        </Main>
-      </Container>
+      <InterviewSettings
+        onStart={handleCreateInterview}
+        onBack={() => setShowSettings(false)}
+      />
     );
   }
 
@@ -161,54 +309,103 @@ const InterviewDashboard: React.FC = () => {
           <LogoutButton onClick={logout}>Logout</LogoutButton>
         </UserInfo>
       </Header>
-      
+
       <Main>
-        <WelcomeCard>
-          <WelcomeTitle>Welcome to AI Interviewer</WelcomeTitle>
-          <WelcomeText>
-            Get ready for your technical interview! Our AI-powered system will conduct
-            a comprehensive interview to evaluate your skills and provide detailed feedback.
-            Click on any feature below to get started.
-          </WelcomeText>
-        </WelcomeCard>
+        {error && <ErrorMessage>{error}</ErrorMessage>}
 
-        <FeaturesGrid>
-          <FeatureCard onClick={() => setShowSettings(true)}>
-            <FeatureIcon>🎤</FeatureIcon>
-            <FeatureTitle>Start Interview</FeatureTitle>
-            <FeatureDescription>
-              Begin a comprehensive interview with voice recognition, real-time transcription,
-              and AI-powered evaluation. Configure your preferences and start when ready.
-            </FeatureDescription>
-          </FeatureCard>
+        <Section>
+          <SectionTitle>Your Interviews</SectionTitle>
+          <CreateButton onClick={() => setShowSettings(true)}>
+            + Create New Interview
+          </CreateButton>
 
-          <FeatureCard>
-            <FeatureIcon>💻</FeatureIcon>
-            <FeatureTitle>Code Challenge</FeatureTitle>
-            <FeatureDescription>
-              Solve coding problems with our integrated code editor. Get instant feedback
-              on your solutions and learn best practices.
-            </FeatureDescription>
-          </FeatureCard>
-
-          <FeatureCard>
-            <FeatureIcon>📊</FeatureIcon>
-            <FeatureTitle>Performance Analytics</FeatureTitle>
-            <FeatureDescription>
-              View detailed analytics of your interview performance, including strengths,
-              areas for improvement, and personalized recommendations.
-            </FeatureDescription>
-          </FeatureCard>
-
-          <FeatureCard>
-            <FeatureIcon>📝</FeatureIcon>
-            <FeatureTitle>Practice Mode</FeatureTitle>
-            <FeatureDescription>
-              Practice with mock interviews tailored to your skill level and the position
-              you're applying for. Build confidence before the real interview.
-            </FeatureDescription>
-          </FeatureCard>
-        </FeaturesGrid>
+          {loading ? (
+            <LoadingMessage>Loading interviews...</LoadingMessage>
+          ) : (
+            <InterviewList>
+              {interviews.map((interview) => (
+                <InterviewCard key={interview.id}>
+                  <InterviewTitle>{interview.title}</InterviewTitle>
+                  <InterviewMeta>
+                    <span>Type: {interview.type}</span>
+                    <span>Questions: {interview.currentQuestionIndex}/{interview.totalQuestions}</span>
+                    <span>Duration: {interview.timeLimitMinutes} min</span>
+                    <StatusBadge status={getStatusColor(interview.status)}>
+                      {interview.status.replace('_', ' ')}
+                    </StatusBadge>
+                  </InterviewMeta>
+                  
+                  <InterviewActions>
+                    {interview.status === 'pending' && (
+                      <ActionButton
+                        variant="primary"
+                        onClick={() => handleStartInterview(interview.id)}
+                      >
+                        Start
+                      </ActionButton>
+                    )}
+                    
+                    {interview.status === 'in_progress' && (
+                      <>
+                        <ActionButton
+                          variant="secondary"
+                          onClick={() => handlePauseInterview(interview.id)}
+                        >
+                          Pause
+                        </ActionButton>
+                        <ActionButton
+                          variant="primary"
+                          onClick={() => setShowSession(true)}
+                        >
+                          Continue
+                        </ActionButton>
+                      </>
+                    )}
+                    
+                    {interview.status === 'paused' && (
+                      <>
+                        <ActionButton
+                          variant="primary"
+                          onClick={() => handleResumeInterview(interview.id)}
+                        >
+                          Resume
+                        </ActionButton>
+                        <ActionButton
+                          variant="secondary"
+                          onClick={() => setShowSession(true)}
+                        >
+                          View
+                        </ActionButton>
+                      </>
+                    )}
+                    
+                    {interview.status === 'completed' && (
+                      <ActionButton
+                        variant="secondary"
+                        onClick={() => setShowSession(true)}
+                      >
+                        View Results
+                      </ActionButton>
+                    )}
+                    
+                    <ActionButton
+                      variant="danger"
+                      onClick={() => handleDeleteInterview(interview.id)}
+                    >
+                      Delete
+                    </ActionButton>
+                  </InterviewActions>
+                </InterviewCard>
+              ))}
+              
+              {interviews.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>
+                  No interviews yet. Create your first interview to get started!
+                </div>
+              )}
+            </InterviewList>
+          )}
+        </Section>
       </Main>
     </Container>
   );

@@ -12,6 +12,8 @@ export const theme = {
     white: '#ffffff',
     gray: '#6c757d',
     lightGray: '#e9ecef',
+    border: '#dee2e6',
+    textSecondary: '#6c757d',
   },
   spacing: {
     xs: '0.25rem',

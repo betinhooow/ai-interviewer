@@ -2,124 +2,127 @@ import React from 'react';
 import styled from 'styled-components';
 
 const Container = styled.div`
+  background: white;
+  border-radius: ${props => props.theme.borderRadius.lg};
+  padding: 2rem;
+  box-shadow: ${props => props.theme.shadows.sm};
   display: flex;
-  gap: 1rem;
-  justify-content: center;
+  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
-  margin-top: 2rem;
-  padding-top: 2rem;
-  border-top: 1px solid ${props => props.theme.colors.lightGray};
+  gap: 1rem;
 `;
 
-const Button = styled.button<{ 
-  variant?: 'primary' | 'secondary' | 'danger' | 'success';
-  size?: 'small' | 'medium' | 'large';
-}>`
-  background: ${props => {
-    switch (props.variant) {
-      case 'primary': return props.theme.colors.primary;
-      case 'danger': return props.theme.colors.danger;
-      case 'success': return props.theme.colors.success;
-      default: return props.theme.colors.secondary;
-    }
-  }};
-  color: white;
+const ButtonGroup = styled.div`
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+`;
+
+const Button = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
+  padding: 0.75rem 1.5rem;
   border: none;
-  padding: ${props => {
-    switch (props.size) {
-      case 'small': return '0.5rem 1rem';
-      case 'large': return '1rem 2rem';
-      default: return '0.75rem 1.5rem';
-    }
-  }};
   border-radius: ${props => props.theme.borderRadius.md};
-  font-size: ${props => {
-    switch (props.size) {
-      case 'small': return '0.9rem';
-      case 'large': return '1.1rem';
-      default: return '1rem';
-    }
-  }};
+  font-size: 1rem;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.3s ease;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 500;
 
-  &:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-  }
-
-  &:disabled {
-    background: ${props => props.theme.colors.gray};
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
+  ${props => {
+    switch (props.variant) {
+      case 'primary':
+        return `
+          background: ${props.theme.colors.primary};
+          color: white;
+          &:hover:not(:disabled) { background: #0056b3; }
+          &:disabled { 
+            background: ${props.theme.colors.lightGray}; 
+            color: ${props.theme.colors.gray};
+            cursor: not-allowed;
+          }
+        `;
+      case 'danger':
+        return `
+          background: ${props.theme.colors.danger};
+          color: white;
+          &:hover:not(:disabled) { background: #c82333; }
+          &:disabled { 
+            background: ${props.theme.colors.lightGray}; 
+            color: ${props.theme.colors.gray};
+            cursor: not-allowed;
+          }
+        `;
+      default:
+        return `
+          background: ${props.theme.colors.light};
+          color: ${props.theme.colors.dark};
+          border: 1px solid ${props.theme.colors.border};
+          &:hover:not(:disabled) { background: #f8f9fa; }
+          &:disabled { 
+            background: ${props.theme.colors.lightGray}; 
+            color: ${props.theme.colors.gray};
+            cursor: not-allowed;
+          }
+        `;
+    }
+  }}
 `;
 
-const SecondaryButton = styled(Button)`
-  background: transparent;
-  color: ${props => props.theme.colors.primary};
-  border: 2px solid ${props => props.theme.colors.primary};
-
-  &:hover {
-    background: ${props => props.theme.colors.primary};
-    color: white;
-  }
+const StatusText = styled.div`
+  color: ${props => props.theme.colors.gray};
+  font-size: 0.9rem;
+  font-weight: 500;
 `;
 
 interface InterviewControlsProps {
-  isPaused: boolean;
-  isLastQuestion: boolean;
-  onPause: () => void;
-  onResume: () => void;
   onNext: () => void;
+  onPause: () => void;
   onEnd: () => void;
-  canSubmit: boolean;
+  canGoNext: boolean;
+  isLastQuestion: boolean;
 }
 
 const InterviewControls: React.FC<InterviewControlsProps> = ({
-  isPaused,
-  isLastQuestion,
-  onPause,
-  onResume,
   onNext,
+  onPause,
   onEnd,
-  canSubmit,
+  canGoNext,
+  isLastQuestion,
 }) => {
   return (
     <Container>
-      {isPaused ? (
-        <Button variant="success" onClick={onResume}>
-          ▶️ Resume Interview
-        </Button>
-      ) : (
-        <Button variant="secondary" onClick={onPause}>
-          ⏸️ Pause Interview
-        </Button>
-      )}
+      <StatusText>
+        {isLastQuestion ? 'Last Question' : 'Continue to next question'}
+      </StatusText>
 
-      <Button
-        variant="primary"
-        onClick={onNext}
-        disabled={!canSubmit}
-        size="large"
-      >
-        {isLastQuestion ? '✅ Submit & Finish' : '➡️ Next Question'}
-      </Button>
+      <ButtonGroup>
+        <Button
+          variant="secondary"
+          onClick={onPause}
+        >
+          ⏸️ Pause
+        </Button>
 
-      <SecondaryButton variant="danger" onClick={onEnd}>
-        🛑 End Interview
-      </SecondaryButton>
+        <Button
+          variant="primary"
+          onClick={onNext}
+          disabled={!canGoNext}
+        >
+          {isLastQuestion ? '✅ Complete Interview' : '➡️ Next Question'}
+        </Button>
+
+        <Button
+          variant="danger"
+          onClick={onEnd}
+        >
+          🛑 End Interview
+        </Button>
+      </ButtonGroup>
     </Container>
   );
 };
 
 export default InterviewControls;
-
