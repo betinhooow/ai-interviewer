@@ -36,16 +36,19 @@ export class InterviewsService {
     userId: number,
     createInterviewDto: CreateInterviewDto,
   ): Promise<Interview> {
+    const { settings, ...interviewData } = createInterviewDto;
+
     const interview = this.interviewsRepository.create({
-      ...createInterviewDto,
+      ...interviewData,
       userId,
       totalQuestions: createInterviewDto.totalQuestions || 5,
       timeLimitMinutes: createInterviewDto.timeLimitMinutes || 30,
+      difficulty: createInterviewDto.difficulty || DifficultyLevel.MEDIUM,
+      settings: settings || {},
     });
 
     const savedInterview = await this.interviewsRepository.save(interview);
 
-    // Generate initial questions
     await this.generateInitialQuestions(savedInterview.id);
 
     return this.findOne(savedInterview.id, userId);
@@ -178,7 +181,6 @@ export class InterviewsService {
       interviewId: question.interviewId,
     });
 
-    // Evaluate answer using AI first
     let evaluation;
     try {
       evaluation = await this.aiService.evaluateAnswer(
@@ -189,7 +191,6 @@ export class InterviewsService {
       );
     } catch (error) {
       this.logger.error('AI evaluation failed:', error);
-      // Create a default evaluation if AI fails
       evaluation = {
         score: 50,
         feedback:
@@ -202,7 +203,6 @@ export class InterviewsService {
       };
     }
 
-    // Create answer record with evaluation
     const answerData = {
       transcript: submitAnswerDto.transcript,
       duration: submitAnswerDto.duration || 0,
@@ -218,7 +218,6 @@ export class InterviewsService {
     );
     this.logger.debug('QuestionId being used:', questionId);
 
-    // Use raw SQL to insert answer and avoid TypeORM relationship issues
     const insertQuery = `
       INSERT INTO answers (transcript, duration, confidence, evaluation, metadata, "questionId", "createdAt", "updatedAt")
       VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
@@ -239,13 +238,12 @@ export class InterviewsService {
       queryParams,
     );
 
-    const answerId = result[0]?.id as number;
+    const answerId = (result[0] as { id: number })?.id;
 
     if (!answerId) {
       throw new Error('Failed to get answer ID from database');
     }
 
-    // Fetch the created answer
     const savedAnswer = await this.answersRepository.findOne({
       where: { id: answerId },
     });
@@ -254,14 +252,12 @@ export class InterviewsService {
       throw new Error('Failed to create answer');
     }
 
-    // Update interview progress
     interview.currentQuestionIndex = Math.max(
       interview.currentQuestionIndex,
       question.order + 1,
     );
     await this.interviewsRepository.save(interview);
 
-    // Check if interview is complete
     const isComplete =
       interview.currentQuestionIndex >= interview.totalQuestions;
 
@@ -271,7 +267,6 @@ export class InterviewsService {
       await this.interviewsRepository.save(interview);
     }
 
-    // Generate follow-up question if not complete
     let nextQuestion: Question | undefined;
     if (!isComplete) {
       try {
@@ -287,7 +282,7 @@ export class InterviewsService {
           title: followUpData.title,
           content: followUpData.content,
           type: followUpData.type as QuestionType,
-          difficulty: followUpData.difficulty as DifficultyLevel,
+          difficulty: followUpData.difficulty,
           interviewId,
           order: interview.currentQuestionIndex,
         });
@@ -295,7 +290,6 @@ export class InterviewsService {
         await this.questionsRepository.save(nextQuestion);
       } catch (error) {
         this.logger.error('Follow-up question generation failed:', error);
-        // Continue without follow-up question
       }
     }
 
@@ -322,14 +316,13 @@ export class InterviewsService {
   }> {
     const interview = await this.findOne(id, userId);
 
-    // Get all question IDs for this interview
     const questionIds = interview.questions.map((q) => q.id);
 
     const answers = await this.answersRepository.find({
       where: { questionId: In(questionIds) },
     });
 
-    const totalQuestions = interview.questions.length;
+    const totalQuestions = interview.totalQuestions;
     const answeredQuestions = answers.length;
 
     const scores = answers
@@ -350,7 +343,6 @@ export class InterviewsService {
           )
         : 0;
 
-    // Aggregate strengths and improvements
     const allStrengths = answers
       .filter((a) => a.evaluation?.strengths)
       .flatMap((a) => a.evaluation.strengths);
@@ -359,7 +351,6 @@ export class InterviewsService {
       .filter((a) => a.evaluation?.improvements)
       .flatMap((a) => a.evaluation.improvements);
 
-    // Get unique values
     const strengths = [...new Set(allStrengths)];
     const improvements = [...new Set(allImprovements)];
 
@@ -388,8 +379,10 @@ export class InterviewsService {
 
       const questionsData = await this.aiService.generateInitialQuestions(
         interview.type,
-        'medium', // Default difficulty for initial questions
+        interview.difficulty || DifficultyLevel.MEDIUM,
         interview.totalQuestions,
+        interview.title,
+        interview.description,
       );
 
       const questions = questionsData.map((q, index) =>
@@ -397,7 +390,7 @@ export class InterviewsService {
           title: q.title,
           content: q.content,
           type: q.type as QuestionType,
-          difficulty: q.difficulty as DifficultyLevel,
+          difficulty: q.difficulty,
           interviewId,
           order: index,
         }),
@@ -406,7 +399,6 @@ export class InterviewsService {
       await this.questionsRepository.save(questions);
     } catch (error) {
       this.logger.error('Failed to generate initial questions:', error);
-      // Create default questions if AI fails
       const defaultQuestions = this.createDefaultQuestions(interviewId);
       await this.questionsRepository.save(defaultQuestions);
     }

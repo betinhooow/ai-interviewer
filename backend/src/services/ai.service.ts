@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
+import { DifficultyLevel } from 'src/entities/question.entity';
 
 export interface EvaluationResult {
-  score: number; // 0-100
+  score: number;
   feedback: string;
   strengths: string[];
   improvements: string[];
@@ -13,13 +14,12 @@ export interface EvaluationResult {
 }
 
 type QuestionType = 'technical' | 'behavioral' | 'coding' | 'system_design';
-type Difficulty = 'easy' | 'medium' | 'hard';
 
 export interface FollowUpQuestion {
   title: string;
   content: string;
   type: QuestionType;
-  difficulty: Difficulty;
+  difficulty: DifficultyLevel;
 }
 
 const model = 'gpt-5-nano';
@@ -123,14 +123,18 @@ export class AiService {
 
   async generateInitialQuestions(
     interviewType: string,
-    difficulty: string,
+    difficulty: DifficultyLevel,
     count: number = 5,
+    title?: string,
+    description?: string,
   ): Promise<FollowUpQuestion[]> {
     try {
       const prompt = this.buildInitialQuestionsPrompt(
         interviewType,
         difficulty,
         count,
+        title,
+        description,
       );
 
       const response = await this.openai.chat.completions.create({
@@ -214,6 +218,7 @@ Generate a follow-up question that:
 2. Tests deeper understanding
 3. Is appropriate for ${difficulty} difficulty
 4. Is relevant to ${questionType} topics
+5. Is a question that can be answered in a sentence, and not by coding
 
 Respond in JSON format:
 {
@@ -227,17 +232,30 @@ Respond in JSON format:
 
   private buildInitialQuestionsPrompt(
     interviewType: string,
-    difficulty: string,
+    difficulty: DifficultyLevel,
     count: number,
+    title?: string,
+    description?: string,
   ): string {
-    return `
-Generate ${count} high-quality ${interviewType} interview questions for ${difficulty} difficulty level.
+    const subjectContext = title ? ` for the subject "${title}"` : '';
+    const descriptionContext = description
+      ? `\n\nInterview Description: ${description}`
+      : '';
+
+    const prompt = `
+Generate ${count} high-quality ${interviewType} interview questions${subjectContext} for ${difficulty} difficulty level.
 
 Each question should be:
-- Technically accurate and relevant
+- Technically accurate and relevant to the interview subject
 - Appropriate for the difficulty level
 - Clear and well-structured
 - Test practical knowledge and problem-solving
+- Be a question that can be answered in a sentence, and not by coding
+- Focus specifically on the interview subject and context provided
+
+IMPORTANT: Make sure each question is appropriate for ${difficulty} difficulty level. For easy questions, focus on basic concepts. For medium questions, focus on intermediate concepts. For hard questions, focus on advanced concepts.
+
+${descriptionContext}
 
 Respond in JSON format as an array:
 [
@@ -250,11 +268,21 @@ Respond in JSON format as an array:
   ...
 ]
     `.trim();
+
+    this.logger.debug('Generated prompt for initial questions:', {
+      interviewType,
+      difficulty,
+      count,
+      title,
+      description,
+    });
+    this.logger.debug('Full prompt:', prompt);
+
+    return prompt;
   }
 
   private parseEvaluationResponse(content: string): EvaluationResult {
     try {
-      // Extract JSON from the response
       const jsonMatch = content.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
         throw new Error('No JSON found in response');
@@ -286,7 +314,6 @@ Respond in JSON format as an array:
       };
     } catch (error) {
       this.logger.error('Error parsing evaluation response:', error);
-      // Return default evaluation if parsing fails
       return {
         score: 50,
         feedback: 'Unable to evaluate answer automatically',
@@ -310,14 +337,14 @@ Respond in JSON format as an array:
         title?: string;
         content?: string;
         type?: QuestionType;
-        difficulty?: Difficulty;
+        difficulty?: DifficultyLevel;
       };
 
       return {
         title: parsed.title || 'Follow-up Question',
         content: parsed.content || 'No content provided',
         type: parsed.type || 'technical',
-        difficulty: parsed.difficulty || 'medium',
+        difficulty: parsed.difficulty || DifficultyLevel.MEDIUM,
       };
     } catch (error) {
       this.logger.error('Error parsing follow-up response:', error);
@@ -325,13 +352,15 @@ Respond in JSON format as an array:
         title: 'Follow-up Question',
         content: 'Could you elaborate on your previous answer?',
         type: 'technical',
-        difficulty: 'medium',
+        difficulty: DifficultyLevel.MEDIUM,
       };
     }
   }
 
   private parseInitialQuestionsResponse(content: string): FollowUpQuestion[] {
     try {
+      this.logger.debug('Parsing initial questions response:', content);
+
       const jsonMatch = content.match(/\[[\s\S]*\]/);
       if (!jsonMatch) {
         throw new Error('No JSON array found in response');
@@ -341,19 +370,24 @@ Respond in JSON format as an array:
         title?: string;
         content?: string;
         type?: QuestionType;
-        difficulty?: Difficulty;
+        difficulty?: DifficultyLevel;
       }>;
+
+      this.logger.debug('Parsed questions from AI:', parsed);
 
       if (!Array.isArray(parsed)) {
         throw new Error('Response is not an array');
       }
 
-      return parsed.map((item, index) => ({
+      const result = parsed.map((item, index) => ({
         title: item.title || `Question ${index + 1}`,
         content: item.content || 'No content provided',
         type: item.type || 'technical',
-        difficulty: item.difficulty || 'medium',
+        difficulty: item.difficulty || DifficultyLevel.MEDIUM,
       }));
+
+      this.logger.debug('Final parsed questions:', result);
+      return result;
     } catch (error) {
       this.logger.error('Error parsing initial questions response:', error);
       return [];

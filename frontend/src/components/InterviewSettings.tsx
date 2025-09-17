@@ -169,7 +169,7 @@ const InterviewSettings: React.FC<InterviewSettingsProps> = ({
     onStart(settings);
   };
 
-  const handleInputChange = (field: keyof InterviewSettingsType, value: any) => {
+  const handleInputChange = (field: keyof InterviewSettingsType, value: unknown) => {
     setSettings(prev => ({
       ...prev,
       [field]: value,

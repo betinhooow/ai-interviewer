@@ -1,4 +1,3 @@
-// Re-export types from the API for convenience
 export type {
   Interview,
   Question,
@@ -8,8 +7,6 @@ export type {
   InterviewResults,
   SubmitAnswerResponse,
 } from '../api/interviews';
-
-// Additional types for UI components
 export interface InterviewSettingsType {
   title: string;
   type: 'technical' | 'behavioral' | 'mixed';

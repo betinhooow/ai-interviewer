@@ -1,5 +1,6 @@
 import { IsEnum, IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
 import { InterviewType } from '../../entities/interview.entity';
+import { DifficultyLevel } from '../../entities/question.entity';
 
 export class CreateInterviewDto {
   @IsString()
@@ -23,6 +24,10 @@ export class CreateInterviewDto {
   @Min(5)
   @Max(120)
   timeLimitMinutes?: number;
+
+  @IsOptional()
+  @IsEnum(DifficultyLevel)
+  difficulty?: DifficultyLevel;
 
   @IsOptional()
   settings?: Record<string, any>;

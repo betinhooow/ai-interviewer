@@ -9,9 +9,10 @@ export interface Interview {
   currentQuestionIndex: number;
   totalQuestions: number;
   timeLimitMinutes: number;
+  difficulty: 'easy' | 'medium' | 'hard';
   startedAt?: string;
   completedAt?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   questions?: Question[];
   createdAt: string;
   updatedAt: string;
@@ -24,7 +25,7 @@ export interface Question {
   type: 'technical' | 'behavioral' | 'coding' | 'system_design';
   difficulty: 'easy' | 'medium' | 'hard';
   order: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   answers?: Answer[];
   createdAt: string;
   updatedAt: string;
@@ -44,7 +45,7 @@ export interface Answer {
     communication: number;
     problemSolving: number;
   };
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,14 +56,15 @@ export interface CreateInterviewRequest {
   description?: string;
   totalQuestions?: number;
   timeLimitMinutes?: number;
-  settings?: Record<string, any>;
+  difficulty?: 'easy' | 'medium' | 'hard';
+  settings?: Record<string, unknown>;
 }
 
 export interface SubmitAnswerRequest {
   transcript: string;
   duration?: number;
   confidence?: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface InterviewResults {
@@ -84,60 +86,50 @@ export interface SubmitAnswerResponse {
 }
 
 export const interviewsApi = {
-  // Get all interviews for the current user
   getAll: async (): Promise<Interview[]> => {
     const response = await api.get('/interviews');
     return response.data;
   },
 
-  // Get a specific interview
   getById: async (id: number): Promise<Interview> => {
     const response = await api.get(`/interviews/${id}`);
     return response.data;
   },
 
-  // Create a new interview
   create: async (data: CreateInterviewRequest): Promise<Interview> => {
     const response = await api.post('/interviews', data);
     return response.data;
   },
 
-  // Update an interview
   update: async (id: number, data: Partial<CreateInterviewRequest>): Promise<Interview> => {
     const response = await api.put(`/interviews/${id}`, data);
     return response.data;
   },
 
-  // Delete an interview
   delete: async (id: number): Promise<void> => {
     await api.delete(`/interviews/${id}`);
   },
 
-  // Start an interview
   start: async (id: number): Promise<Interview> => {
     const response = await api.post(`/interviews/${id}/start`);
     return response.data;
   },
 
-  // Pause an interview
   pause: async (id: number): Promise<Interview> => {
     const response = await api.post(`/interviews/${id}/pause`);
     return response.data;
   },
 
-  // Resume an interview
   resume: async (id: number): Promise<Interview> => {
     const response = await api.post(`/interviews/${id}/resume`);
     return response.data;
   },
 
-  // Complete an interview
   complete: async (id: number): Promise<Interview> => {
     const response = await api.post(`/interviews/${id}/complete`);
     return response.data;
   },
 
-  // Submit an answer for a question
   submitAnswer: async (
     interviewId: number,
     questionId: number,
@@ -147,9 +139,24 @@ export const interviewsApi = {
     return response.data;
   },
 
-  // Get interview results
   getResults: async (id: number): Promise<InterviewResults> => {
     const response = await api.get(`/interviews/${id}/results`);
     return response.data;
   },
 };
+
+export const {
+  getInterviews,
+  getInterviewById,
+  createInterview,
+  updateInterview,
+  deleteInterview,
+  startInterview,
+  pauseInterview,
+  resumeInterview,
+  completeInterview,
+  submitAnswer,
+  getResults,
+} = interviewsApi;
+
+export default interviewsApi;

@@ -56,24 +56,28 @@ export const useNativeSpeechRecognition = (): UseNativeSpeechRecognitionReturn =
       recognition.onresult = (event) => {
         console.log('Speech recognition result:', event);
         
-        // Reset interim transcript for this result
-        interimTranscriptRef.current = '';
+        let finalTranscript = '';
+        let interimTranscript = '';
         
-        // Process all results from the beginning to get the complete current state
         for (let i = 0; i < event.results.length; i++) {
           const result = event.results[i];
           const transcript = result[0].transcript;
           
           if (result.isFinal) {
-            // Add to final transcript
-            finalTranscriptRef.current += transcript;
+            finalTranscript += transcript;
           } else {
-            // This is interim - replace any previous interim
-            interimTranscriptRef.current = transcript;
+            interimTranscript += transcript;
           }
         }
 
-        // Update the display transcript
+        if (finalTranscript) {
+          finalTranscriptRef.current += finalTranscript;
+        }
+
+        if (interimTranscript) {
+          interimTranscriptRef.current = interimTranscript;
+        }
+
         const displayTranscript = finalTranscriptRef.current + 
           (interimTranscriptRef.current ? ' ' + interimTranscriptRef.current + ' [interim]' : '');
         
@@ -110,7 +114,6 @@ export const useNativeSpeechRecognition = (): UseNativeSpeechRecognitionReturn =
     if (recognitionRef.current && isListening) {
       recognitionRef.current.stop();
       setIsListening(false);
-      // Clear interim transcript when stopping
       interimTranscriptRef.current = '';
       setTranscript(finalTranscriptRef.current);
     }
@@ -128,7 +131,6 @@ export const useNativeSpeechRecognition = (): UseNativeSpeechRecognitionReturn =
     }
   }, [isSupported]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (recognitionRef.current) {
@@ -147,3 +149,4 @@ export const useNativeSpeechRecognition = (): UseNativeSpeechRecognitionReturn =
     error,
   };
 };
+

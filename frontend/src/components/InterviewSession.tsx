@@ -129,6 +129,31 @@ const SuccessMessage = styled.div`
   margin-bottom: 1rem;
 `;
 
+const PendingMessage = styled.div`
+  background: #fff3cd;
+  color: #856404;
+  padding: 1rem;
+  border-radius: ${props => props.theme.borderRadius.md};
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+`;
+
+const Spinner = styled.div`
+  width: 16px;
+  height: 16px;
+  border: 2px solid #856404;
+  border-top: 2px solid transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+`;
+
 interface InterviewSessionProps {
   interview: Interview;
   onBack: () => void;
@@ -140,7 +165,7 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   onBack,
   onComplete,
 }) => {
-  const { submitAnswer, error } = useInterview();
+  const { submitAnswerAsync, goToNextQuestion, error, pendingSubmissions } = useInterview();
   const {
     transcript,
     isListening,
@@ -153,6 +178,18 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
 
   const [currentAnswer, setCurrentAnswer] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (transcript) {
+      const cleanTranscript = transcript.replace(/\s*\[interim\]\s*/g, '').trim();
+      setCurrentAnswer(cleanTranscript);
+    }
+  }, [transcript]);
+
+  const handleReset = () => {
+    resetTranscript();
+    setCurrentAnswer('');
+  };
   const [submittedAnswers, setSubmittedAnswers] = useState<Set<number>>(new Set());
   const [lastSubmission, setLastSubmission] = useState<{
     questionId: number;
@@ -166,7 +203,6 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
 
   useEffect(() => {
     if (transcript) {
-      // Clean up the transcript by removing interim indicators
       const cleanTranscript = transcript.replace(/\s*\[interim\]\s*$/, '');
       setCurrentAnswer(cleanTranscript);
     }
@@ -178,10 +214,10 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     try {
       setIsSubmitting(true);
       
-      const result = await submitAnswer(interview.id, currentQuestion.id, {
+      submitAnswerAsync(interview.id, currentQuestion.id, {
         transcript: currentAnswer.trim(),
-        duration: 0, // This would be calculated based on recording time
-        confidence: 0.9, // This would come from speech recognition
+        duration: 0,
+        confidence: 0.9,
       });
 
       setSubmittedAnswers(prev => new Set([...prev, currentQuestion.id]));
@@ -191,16 +227,8 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
         timestamp: new Date(),
       });
 
-      // Clear the answer
       setCurrentAnswer('');
       resetTranscript();
-
-      // If interview is complete, show completion message
-      if (result.isComplete) {
-        setTimeout(() => {
-          onComplete();
-        }, 2000);
-      }
     } catch (error) {
       console.error('Failed to submit answer:', error);
     } finally {
@@ -208,16 +236,26 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     }
   };
 
-  const handleNextQuestion = () => {
+  const handleNextQuestion = async () => {
     if (currentAnswer.trim()) {
       handleAnswerSubmit();
-    } else {
-      // Move to next question without submitting
-      // This would need to be implemented in the context
+    }
+    
+    try {
+      await goToNextQuestion(interview.id);
+      
+      if (interview.currentQuestionIndex + 1 >= interview.totalQuestions) {
+        setTimeout(() => {
+          onComplete();
+        }, 1000);
+      }
+    } catch (error) {
+      console.error('Failed to go to next question:', error);
     }
   };
 
   const isAnswerSubmitted = currentQuestion ? submittedAnswers.has(currentQuestion.id) : false;
+  const isCurrentQuestionPending = currentQuestion ? pendingSubmissions.has(currentQuestion.id) : false;
   const canSubmit = currentAnswer.trim().length > 0 && !isSubmitting && !isAnswerSubmitted;
 
   if (isInterviewComplete) {
@@ -254,6 +292,13 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
           </SuccessMessage>
         )}
 
+        {pendingSubmissions.size > 0 && (
+          <PendingMessage>
+            <Spinner />
+            Submitting {pendingSubmissions.size} answer{pendingSubmissions.size > 1 ? 's' : ''} in background...
+          </PendingMessage>
+        )}
+
         <InterviewProgress
           currentQuestion={interview.currentQuestionIndex + 1}
           totalQuestions={interview.totalQuestions}
@@ -280,7 +325,7 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
               isSupported={isSupported}
               onStartListening={startListening}
               onStopListening={stopListening}
-              onReset={resetTranscript}
+              onReset={handleReset}
               error={speechError}
             />
 
@@ -297,7 +342,7 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
                 onClick={handleAnswerSubmit}
                 disabled={!canSubmit}
               >
-                {isSubmitting ? 'Submitting...' : 'Submit Answer'}
+                {isSubmitting ? 'Submitting...' : isCurrentQuestionPending ? 'Submitting in background...' : 'Submit Answer'}
               </SubmitButton>
 
               {isAnswerSubmitted && (
@@ -320,7 +365,7 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
           onNext={handleNextQuestion}
           onPause={() => {}} // Not implemented yet
           onEnd={() => onComplete()}
-          canGoNext={!isLastQuestion && isAnswerSubmitted}
+          canGoNext={!isLastQuestion}
           isLastQuestion={isLastQuestion}
         />
       </Main>

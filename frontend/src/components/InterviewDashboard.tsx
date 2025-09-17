@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useInterview } from '../contexts/InterviewContext';
 import InterviewSettings from './InterviewSettings';
@@ -194,6 +195,7 @@ const ErrorMessage = styled.div`
 `;
 
 const InterviewDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const { user, logout } = useAuth();
   const {
     interviews,
@@ -217,13 +219,15 @@ const InterviewDashboard: React.FC = () => {
 
   const handleCreateInterview = async (settings: any) => {
     try {
+      const { difficulty, ...otherSettings } = settings;
       await createInterview({
-        title: settings.title || 'Technical Interview',
-        type: settings.type || 'technical',
-        description: settings.description,
-        totalQuestions: settings.totalQuestions || 5,
-        timeLimitMinutes: settings.timeLimitMinutes || 30,
-        settings,
+        title: (settings.title as string) || 'Technical Interview',
+        type: (settings.type as 'technical' | 'behavioral' | 'mixed') || 'technical',
+        description: settings.description as string | undefined,
+        totalQuestions: (settings.totalQuestions as number) || 5,
+        timeLimitMinutes: (settings.timeLimitMinutes as number) || 30,
+        difficulty: (difficulty as 'easy' | 'medium' | 'hard') || 'medium',
+        settings: otherSettings,
       });
       setShowSettings(false);
       setShowSession(true);
@@ -285,7 +289,11 @@ const InterviewDashboard: React.FC = () => {
         onBack={() => setShowSession(false)}
         onComplete={() => {
           setShowSession(false);
-          loadInterviews();
+          loadInterviews().then(() => {
+            if (currentInterview) {
+              navigate(`/results/${currentInterview.id}`);
+            }
+          });
         }}
       />
     );
@@ -324,7 +332,16 @@ const InterviewDashboard: React.FC = () => {
           ) : (
             <InterviewList>
               {interviews.map((interview) => (
-                <InterviewCard key={interview.id}>
+                <InterviewCard 
+                  key={interview.id}
+                  onClick={() => {
+                    if (interview.status === 'completed') {
+                      navigate(`/results/${interview.id}`);
+                    } else if (interview.status === 'in_progress' || interview.status === 'paused') {
+                      setShowSession(true);
+                    }
+                  }}
+                >
                   <InterviewTitle>{interview.title}</InterviewTitle>
                   <InterviewMeta>
                     <span>Type: {interview.type}</span>
@@ -382,7 +399,7 @@ const InterviewDashboard: React.FC = () => {
                     {interview.status === 'completed' && (
                       <ActionButton
                         variant="secondary"
-                        onClick={() => setShowSession(true)}
+                        onClick={() => navigate(`/results/${interview.id}`)}
                       >
                         View Results
                       </ActionButton>

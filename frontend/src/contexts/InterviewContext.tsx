@@ -1,13 +1,13 @@
+/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { interviewsApi, type Interview, type Question, type Answer, type CreateInterviewRequest, type SubmitAnswerRequest } from '../api/interviews';
+import { useAuth } from './AuthContext';
 
 interface InterviewContextType {
-  // Interview data
   interviews: Interview[];
   currentInterview: Interview | null;
   
-  // Interview management
   createInterview: (data: CreateInterviewRequest) => Promise<Interview>;
   startInterview: (id: number) => Promise<void>;
   pauseInterview: (id: number) => Promise<void>;
@@ -15,20 +15,21 @@ interface InterviewContextType {
   completeInterview: (id: number) => Promise<void>;
   deleteInterview: (id: number) => Promise<void>;
   
-  // Answer management
   submitAnswer: (interviewId: number, questionId: number, answer: SubmitAnswerRequest) => Promise<{
     answer: Answer;
     nextQuestion?: Question;
     isComplete: boolean;
   }>;
+  submitAnswerAsync: (interviewId: number, questionId: number, answer: SubmitAnswerRequest) => Promise<void>;
   
-  // Data fetching
+  goToNextQuestion: (interviewId: number) => Promise<void>;
+  
   loadInterviews: () => Promise<void>;
   loadInterview: (id: number) => Promise<void>;
   
-  // Loading states
   loading: boolean;
   error: string | null;
+  pendingSubmissions: Set<number>;
 }
 
 const InterviewContext = createContext<InterviewContextType | undefined>(undefined);
@@ -46,10 +47,12 @@ interface InterviewProviderProps {
 }
 
 export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }) => {
+  const { user } = useAuth();
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [currentInterview, setCurrentInterview] = useState<Interview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingSubmissions, setPendingSubmissions] = useState<Set<number>>(new Set());
 
   const loadInterviews = useCallback(async () => {
     try {
@@ -175,7 +178,6 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
       setError(null);
       const result = await interviewsApi.submitAnswer(interviewId, questionId, answer);
       
-      // Update current interview with new question if provided
       if (result.nextQuestion) {
         setCurrentInterview(prev => {
           if (!prev) return prev;
@@ -186,7 +188,10 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
           };
         });
       } else if (result.isComplete) {
-        // Interview is complete, update status
+        completeInterview(interviewId).catch(err => {
+          console.error('Failed to complete interview:', err);
+        });
+        
         setCurrentInterview(prev => {
           if (!prev) return prev;
           return {
@@ -207,10 +212,89 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
     }
   }, []);
 
-  // Load interviews on mount
+  const submitAnswerAsync = useCallback(async (
+    interviewId: number,
+    questionId: number,
+    answer: SubmitAnswerRequest,
+  ) => {
+    setPendingSubmissions(prev => new Set([...prev, questionId]));
+    
+    try {
+      const result = await interviewsApi.submitAnswer(interviewId, questionId, answer);
+      
+      if (result.nextQuestion) {
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            questions: [...(prev.questions || []), result.nextQuestion!],
+          };
+        });
+      } else if (result.isComplete) {
+        completeInterview(interviewId).catch(err => {
+          console.error('Failed to complete interview:', err);
+        });
+        
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            status: 'completed',
+            completedAt: new Date().toISOString(),
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Failed to submit answer asynchronously:', err);
+    } finally {
+      setPendingSubmissions(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(questionId);
+        return newSet;
+      });
+    }
+  }, [completeInterview]);
+
+  const goToNextQuestion = useCallback(async (interviewId: number) => {
+    try {
+      setError(null);
+      
+      setCurrentInterview(prev => {
+        if (!prev || prev.id !== interviewId) return prev;
+        
+        const nextIndex = prev.currentQuestionIndex + 1;
+        if (nextIndex >= prev.totalQuestions) {
+          completeInterview(interviewId).catch(err => {
+            console.error('Failed to complete interview:', err);
+          });
+          
+          return {
+            ...prev,
+            status: 'completed',
+            completedAt: new Date().toISOString(),
+          };
+        }
+        
+        return {
+          ...prev,
+          currentQuestionIndex: nextIndex,
+        };
+      });
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to go to next question';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    }
+  }, [completeInterview]);
+
   useEffect(() => {
-    loadInterviews();
-  }, [loadInterviews]);
+    if (user) {
+      loadInterviews();
+    } else {
+      setInterviews([]);
+      setCurrentInterview(null);
+    }
+  }, [user, loadInterviews]);
 
   const value: InterviewContextType = {
     interviews,
@@ -222,10 +306,13 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
     completeInterview,
     deleteInterview,
     submitAnswer,
+    submitAnswerAsync,
+    goToNextQuestion,
     loadInterviews,
     loadInterview,
     loading,
     error,
+    pendingSubmissions,
   };
 
   return (

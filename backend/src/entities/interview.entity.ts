@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { User } from './user.entity';
 import { Question } from './question.entity';
+import { DifficultyLevel } from './question.entity';
 
 export enum InterviewStatus {
   PENDING = 'pending',
@@ -57,6 +58,13 @@ export class Interview {
 
   @Column({ type: 'int', default: 30 })
   timeLimitMinutes: number;
+
+  @Column({
+    type: 'enum',
+    enum: DifficultyLevel,
+    default: DifficultyLevel.MEDIUM,
+  })
+  difficulty: DifficultyLevel;
 
   @Column({ type: 'timestamp', nullable: true })
   startedAt: Date;

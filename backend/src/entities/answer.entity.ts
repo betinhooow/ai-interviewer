@@ -15,14 +15,14 @@ export class Answer {
   transcript: string;
 
   @Column({ type: 'int', default: 0 })
-  duration: number; // in seconds
+  duration: number;
 
   @Column({ type: 'float', default: 0 })
-  confidence: number; // 0-1
+  confidence: number;
 
   @Column({ type: 'json', nullable: true })
   evaluation: {
-    score: number; // 0-100
+    score: number;
     feedback: string;
     strengths: string[];
     improvements: string[];
@@ -36,13 +36,6 @@ export class Answer {
 
   @Column()
   questionId: number;
-
-  // Temporarily comment out the relationship to avoid TypeORM issues
-  // @ManyToOne(() => Question, (question) => question.answers, {
-  //   onDelete: 'CASCADE',
-  // })
-  // @JoinColumn({ name: 'questionId' })
-  // question: Question;
 
   @CreateDateColumn()
   createdAt: Date;

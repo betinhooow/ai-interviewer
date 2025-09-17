@@ -62,10 +62,6 @@ export class Question {
   @JoinColumn({ name: 'interviewId' })
   interview: Interview;
 
-  // Temporarily comment out the relationship to avoid TypeORM issues
-  // @OneToMany(() => Answer, (answer) => answer.question, { cascade: true })
-  // answers: Answer[];
-
   @CreateDateColumn()
   createdAt: Date;
 

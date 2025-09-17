@@ -7,6 +7,7 @@ import { theme } from './styles/theme';
 import Login from './components/Login';
 import Register from './components/Register';
 import InterviewDashboard from './components/InterviewDashboard';
+import InterviewResults from './components/InterviewResults';
 import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
@@ -25,6 +26,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <InterviewDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/results/:id"
+                element={
+                  <ProtectedRoute>
+                    <InterviewResults />
                   </ProtectedRoute>
                 }
               />

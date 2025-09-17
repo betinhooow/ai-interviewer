@@ -109,7 +109,7 @@ const InterviewControls: React.FC<InterviewControlsProps> = ({
         <Button
           variant="primary"
           onClick={onNext}
-          disabled={!canGoNext}
+          disabled={!canGoNext && !isLastQuestion}
         >
           {isLastQuestion ? '✅ Complete Interview' : '➡️ Next Question'}
         </Button>

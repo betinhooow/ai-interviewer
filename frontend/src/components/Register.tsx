@@ -134,8 +134,14 @@ const Register: React.FC = () => {
     try {
       await register(name, email, password);
       navigate('/interviews');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Registration failed');
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error && 'response' in err && 
+        typeof err.response === 'object' && err.response !== null &&
+        'data' in err.response && typeof err.response.data === 'object' && err.response.data !== null &&
+        'message' in err.response.data && typeof err.response.data.message === 'string'
+        ? err.response.data.message
+        : 'Registration failed';
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
