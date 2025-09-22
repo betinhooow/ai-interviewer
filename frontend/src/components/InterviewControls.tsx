@@ -79,40 +79,40 @@ const StatusText = styled.div`
 
 interface InterviewControlsProps {
   onNext: () => void;
-  onPause: () => void;
   onEnd: () => void;
   canGoNext: boolean;
   isLastQuestion: boolean;
+  enableAutoAdvance?: boolean;
 }
 
 const InterviewControls: React.FC<InterviewControlsProps> = ({
   onNext,
-  onPause,
   onEnd,
   canGoNext,
   isLastQuestion,
+  enableAutoAdvance = false,
 }) => {
   return (
     <Container>
       <StatusText>
-        {isLastQuestion ? 'Last Question' : 'Continue to next question'}
+        {isLastQuestion 
+          ? 'Last Question' 
+          : enableAutoAdvance 
+            ? 'Auto-advance enabled - will proceed automatically after you finish speaking'
+            : 'Continue to next question'
+        }
       </StatusText>
 
       <ButtonGroup>
-        <Button
-          variant="secondary"
-          onClick={onPause}
-        >
-          ⏸️ Pause
-        </Button>
-
-        <Button
-          variant="primary"
-          onClick={onNext}
-          disabled={!canGoNext && !isLastQuestion}
-        >
-          {isLastQuestion ? '✅ Complete Interview' : '➡️ Next Question'}
-        </Button>
+        {!enableAutoAdvance && (
+          <Button
+            variant="primary"
+            onClick={onNext}
+            disabled={!canGoNext && !isLastQuestion}
+          >
+            {isLastQuestion ? '✅ Complete Interview' : '➡️ Next Question'}
+          </Button>
+        )}
 
         <Button
           variant="danger"
