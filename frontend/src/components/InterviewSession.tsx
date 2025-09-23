@@ -90,22 +90,6 @@ const AnswerTextarea = styled.textarea`
   }
 `;
 
-const SubmitButton = styled.button<{ disabled?: boolean }>`
-  background: ${props => props.disabled ? props.theme.colors.light : props.theme.colors.primary};
-  color: ${props => props.disabled ? props.theme.colors.textSecondary : 'white'};
-  padding: 1rem 2rem;
-  border: none;
-  border-radius: ${props => props.theme.borderRadius.md};
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: ${props => props.disabled ? 'not-allowed' : 'pointer'};
-  transition: all 0.3s ease;
-  margin-top: 1rem;
-
-  &:hover:not(:disabled) {
-    background: #0056b3;
-  }
-`;
 
 const LoadingMessage = styled.div`
   text-align: center;
@@ -223,7 +207,6 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   } = useNativeSpeechRecognition();
 
   const [currentAnswer, setCurrentAnswer] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Auto-advance state
   const [isAutoAdvancing, setIsAutoAdvancing] = useState(false);
@@ -246,55 +229,120 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const lastTranscriptRef = useRef<string>('');
   const silenceDelayRef = useRef<number>(3000); // 3 seconds of silence before auto-advance
+  const isStartingSpeechRef = useRef<boolean>(false); // Prevent multiple simultaneous starts
+  const lastQuestionIdRef = useRef<number | undefined>(undefined); // Track question changes
+  const isCountdownRunningRef = useRef<boolean>(false); // Prevent multiple countdowns
+  const isStartingCountdownRef = useRef<boolean>(false); // Prevent multiple countdown starts
+  const isSilenceTimeoutRunningRef = useRef<boolean>(false); // Prevent multiple silence timeouts
 
   const currentQuestion = interview.questions?.[interview.currentQuestionIndex];
   const isAnswerSubmitted = currentQuestion ? submittedAnswers.has(currentQuestion.id) : false;
 
+  // Function for submitting answer in background (auto-submit only)
+  const submitAnswerInBackground = useCallback((answerToSubmit: string) => {
+    if (!currentQuestion) return;
+    
+    const submissionId = `auto-${Date.now()}-${Math.random()}`;
+    console.log(`[${submissionId}] Auto-submitting answer for question:`, currentQuestion.id, 'Answer:', answerToSubmit);
+
+    // Submit the answer in background (don't await)
+    submitAnswerAsync(interview.id, currentQuestion.id, {
+      transcript: answerToSubmit,
+      duration: 0,
+      confidence: 0.9,
+    }).then(() => {
+      console.log(`[${submissionId}] Answer submitted successfully in background`);
+    }).catch((error) => {
+      console.error(`[${submissionId}] Failed to submit answer in background:`, error);
+    });
+  }, [currentQuestion, submitAnswerAsync, interview.id]);
+
   // Auto-advance functions
   const handleAutoSubmitAndAdvance = useCallback(async () => {
-    if (!currentQuestion || !currentAnswer.trim() || isSubmitting) return;
-
-    try {
-      setIsSubmitting(true);
-      
-      // Submit the answer
-      await submitAnswerAsync(interview.id, currentQuestion.id, {
-        transcript: currentAnswer.trim(),
-        duration: 0,
-        confidence: 0.9,
+    if (!currentQuestion || !currentAnswer.trim() || isAnswerSubmitted) {
+      console.log('Auto-submit blocked:', { 
+        currentQuestion: !!currentQuestion, 
+        hasAnswer: !!currentAnswer.trim(), 
+        isAnswerSubmitted 
       });
-
-      setSubmittedAnswers(prev => new Set([...prev, currentQuestion.id]));
-      setLastSubmission({
-        questionId: currentQuestion.id,
-        answer: currentAnswer.trim(),
-        timestamp: new Date(),
-      });
-
-      setCurrentAnswer('');
-      resetTranscript();
-
-      // Wait a moment then advance to next question
-      setTimeout(async () => {
-        try {
-          await goToNextQuestion(interview.id);
-          
-          if (interview.currentQuestionIndex + 1 >= interview.totalQuestions) {
-            setTimeout(() => {
-              onComplete();
-            }, 1000);
-          }
-        } catch (error) {
-          console.error('Failed to go to next question:', error);
-        }
-      }, 1000);
-      
-    } catch (error) {
-      console.error('Failed to submit answer:', error);
-    } finally {
-      setIsSubmitting(false);
+      return;
     }
-  }, [currentQuestion, currentAnswer, isSubmitting, submitAnswerAsync, interview.id, interview.currentQuestionIndex, interview.totalQuestions, goToNextQuestion, onComplete, resetTranscript]);
+
+    const answerToSubmit = currentAnswer.trim();
+
+    // Mark as submitted immediately for UI feedback
+    setSubmittedAnswers(prev => new Set([...prev, currentQuestion.id]));
+    setLastSubmission({
+      questionId: currentQuestion.id,
+      answer: answerToSubmit,
+      timestamp: new Date(),
+    });
+
+    // Clear the current answer and transcript immediately
+    setCurrentAnswer('');
+    resetTranscript();
+
+    // Advance to next question immediately (don't wait for submission)
+    try {
+      console.log('Advancing to next question immediately...');
+      await goToNextQuestion(interview.id);
+      
+      if (interview.currentQuestionIndex + 1 >= interview.totalQuestions) {
+        setTimeout(() => {
+          onComplete();
+        }, 1000);
+      }
+    } catch (error) {
+      console.error('Failed to go to next question:', error);
+    }
+
+    // Submit the answer in background
+    submitAnswerInBackground(answerToSubmit);
+  }, [currentQuestion, currentAnswer, isAnswerSubmitted, interview.id, interview.currentQuestionIndex, interview.totalQuestions, goToNextQuestion, onComplete, resetTranscript, submitAnswerInBackground]);
+
+  const startCountdown = useCallback(() => {
+    // Atomic check and set - prevent race conditions
+    if (isCountdownRunningRef.current || isAutoAdvancing || isStartingCountdownRef.current) {
+      console.log('Countdown already running or starting, skipping');
+      return false;
+    }
+    
+    isStartingCountdownRef.current = true;
+    isCountdownRunningRef.current = true;
+    setIsAutoAdvancing(true);
+    setCountdown(3);
+    
+    console.log('Starting auto-advance countdown for question:', currentQuestion?.id);
+    
+    // Stop listening gracefully
+    console.log('Stopping speech recognition for auto-advance');
+    stopListening();
+    
+    // Start countdown
+    countdownIntervalRef.current = setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          if (countdownIntervalRef.current) {
+            clearInterval(countdownIntervalRef.current);
+          }
+          setIsAutoAdvancing(false);
+          isCountdownRunningRef.current = false;
+          isStartingCountdownRef.current = false;
+          console.log('Countdown finished, submitting and advancing');
+          
+          // Use setTimeout to avoid React state update during render
+          setTimeout(() => {
+            handleAutoSubmitAndAdvance();
+          }, 0);
+          
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    
+    return true;
+  }, [currentQuestion?.id, isAutoAdvancing, stopListening, handleAutoSubmitAndAdvance]);
 
   useEffect(() => {
     if (transcript) {
@@ -307,41 +355,51 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
       // Clear existing silence timeout
       if (silenceTimeoutRef.current) {
         clearTimeout(silenceTimeoutRef.current);
+        silenceTimeoutRef.current = null;
       }
+      isSilenceTimeoutRunningRef.current = false;
       
-      // Only start auto-advance if user has provided an answer and auto-advance is enabled
-      if (cleanTranscript.length > 0 && enableAutoAdvance && !isAnswerSubmitted && !isSubmitting) {
+      // Only start auto-advance if:
+      // 1. User has provided an answer (cleanTranscript.length > 0)
+      // 2. Auto-advance is enabled
+      // 3. Answer hasn't been submitted yet
+      // 4. Not currently submitting
+      // 5. We have a current question (to prevent stale submissions)
+      // 6. The transcript belongs to the current question
+      // 7. No silence timeout is already running
+      if (cleanTranscript.length > 0 && 
+          enableAutoAdvance && 
+          !isAnswerSubmitted && 
+          currentQuestion &&
+          hasUserSpoken &&
+          !isSilenceTimeoutRunningRef.current) {
+        
+        isSilenceTimeoutRunningRef.current = true;
+        
         // Start silence detection timeout
         silenceTimeoutRef.current = setTimeout(() => {
-          if (cleanTranscript.length > 0 && !isAnswerSubmitted && !isSubmitting) {
-            // Trigger auto-advance directly here to avoid circular dependency
-            setIsAutoAdvancing(true);
-            setCountdown(3);
-            stopListening();
-            
-            // Start countdown
-            countdownIntervalRef.current = setInterval(() => {
-              setCountdown(prev => {
-                if (prev <= 1) {
-                  if (countdownIntervalRef.current) {
-                    clearInterval(countdownIntervalRef.current);
-                  }
-                  setIsAutoAdvancing(false);
-                  handleAutoSubmitAndAdvance();
-                  return 0;
-                }
-                return prev - 1;
-              });
-            }, 1000);
-          }
+          isSilenceTimeoutRunningRef.current = false;
+          
+          // Double-check conditions before auto-advancing
+          if (cleanTranscript.length > 0 && 
+              !isAnswerSubmitted && 
+              currentQuestion &&
+              hasUserSpoken) {
+              
+              // Use atomic countdown creation
+              startCountdown();
+            }
         }, silenceDelayRef.current);
       }
     }
-  }, [transcript, enableAutoAdvance, isAnswerSubmitted, isSubmitting, stopListening, handleAutoSubmitAndAdvance]);
+  }, [transcript, enableAutoAdvance, isAnswerSubmitted, currentQuestion, hasUserSpoken, startCountdown]);
 
   const cancelAutoAdvance = useCallback(() => {
     setIsAutoAdvancing(false);
     setCountdown(0);
+    isCountdownRunningRef.current = false;
+    isStartingCountdownRef.current = false;
+    isSilenceTimeoutRunningRef.current = false;
     
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
@@ -355,9 +413,8 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   }, []);
 
   const handleReset = useCallback(() => {
-    resetTranscript();
-    setCurrentAnswer('');
-    setHasUserSpoken(false);
+    console.log('Resetting answer and speech recognition');
+    
     // Clear any pending auto-advance
     if (silenceTimeoutRef.current) {
       clearTimeout(silenceTimeoutRef.current);
@@ -365,15 +422,21 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     }
     cancelAutoAdvance();
     
-    // Restart listening if auto-recording is enabled
-    if (autoRecordingEnabled && isSupported && !isAnswerSubmitted && !isSubmitting) {
-      setTimeout(() => {
-        if (!isListening) {
-          startListening();
-        }
-      }, 500);
+    // Stop listening gracefully if active
+    if (isListening) {
+      stopListening();
     }
-  }, [resetTranscript, cancelAutoAdvance, autoRecordingEnabled, isSupported, isAnswerSubmitted, isSubmitting, isListening, startListening]);
+    
+    // Clear states
+    setCurrentAnswer('');
+    setHasUserSpoken(false);
+    
+    // Clear transcript
+    resetTranscript();
+    
+    // Don't auto-restart here to prevent loops
+    // The auto-start useEffect will handle restarting when appropriate
+  }, [cancelAutoAdvance, isListening, stopListening, resetTranscript]);
 
 
   const isLastQuestion = interview.currentQuestionIndex >= (interview.totalQuestions - 1);
@@ -400,25 +463,71 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
 
   // Reset auto-advance state when question changes
   useEffect(() => {
-    cancelAutoAdvance();
-    setEnableAutoAdvance(true);
-    setHasUserSpoken(false);
-    setCurrentAnswer('');
-  }, [currentQuestion?.id, cancelAutoAdvance]);
+    const currentQuestionId = currentQuestion?.id;
+    
+    // Only reset if the question ID actually changed
+    if (currentQuestionId !== undefined && currentQuestionId !== lastQuestionIdRef.current) {
+      console.log('Question actually changed, resetting state', {
+        from: lastQuestionIdRef.current,
+        to: currentQuestionId
+      });
+      
+      lastQuestionIdRef.current = currentQuestionId;
+      
+      cancelAutoAdvance();
+      setEnableAutoAdvance(true);
+      setHasUserSpoken(false);
+      setCurrentAnswer('');
+      isCountdownRunningRef.current = false; // Reset countdown ref
+      
+      // Clear any pending silence timeouts
+      if (silenceTimeoutRef.current) {
+        clearTimeout(silenceTimeoutRef.current);
+        silenceTimeoutRef.current = null;
+      }
+      
+      // Stop current listening if active
+      if (isListening) {
+        console.log('Stopping speech recognition for question change');
+        stopListening();
+      }
+      
+      // Clear transcript
+      resetTranscript();
+    }
+  }, [currentQuestion?.id, cancelAutoAdvance, resetTranscript, isListening, stopListening]);
 
-  // Auto-start speech recognition when question loads
+  // Auto-start speech recognition when question loads (simplified)
   useEffect(() => {
-    if (autoRecordingEnabled && !isAnswerSubmitted && !isSubmitting && isSupported && !isListening) {
+    const currentQuestionId = currentQuestion?.id;
+    
+    // Only auto-start for new questions
+    if (autoRecordingEnabled && 
+        !isAnswerSubmitted && 
+        isSupported && 
+        !isListening && 
+        currentQuestion && 
+        !isStartingSpeechRef.current &&
+        currentQuestionId === lastQuestionIdRef.current) { // Only for the current question
+      
+      isStartingSpeechRef.current = true;
+      
       // Start listening automatically when a new question loads
       const timer = setTimeout(() => {
-        if (!isListening && !isAnswerSubmitted && !isSubmitting) {
+        // Double-check conditions before starting
+        if (!isListening && !isAnswerSubmitted && autoRecordingEnabled && currentQuestion) {
+          console.log('Auto-starting speech recognition for question:', currentQuestion.id);
           startListening();
         }
-      }, 1000); // Small delay to ensure UI is ready
+        isStartingSpeechRef.current = false;
+      }, 2000); // Increased delay to ensure clean state
 
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        isStartingSpeechRef.current = false;
+      };
     }
-  }, [currentQuestion?.id, autoRecordingEnabled, isAnswerSubmitted, isSubmitting, isSupported, isListening, startListening]);
+  }, [currentQuestion?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track when user starts speaking
   useEffect(() => {
@@ -427,46 +536,15 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     }
   }, [transcript, hasUserSpoken]);
 
-  const handleAnswerSubmit = async () => {
-    if (!currentQuestion || !currentAnswer.trim() || isSubmitting) return;
-
-    // Cancel any pending auto-advance
-    cancelAutoAdvance();
-
-    try {
-      setIsSubmitting(true);
-      
-      await submitAnswerAsync(interview.id, currentQuestion.id, {
-        transcript: currentAnswer.trim(),
-        duration: 0,
-        confidence: 0.9,
-      });
-
-      setSubmittedAnswers(prev => new Set([...prev, currentQuestion.id]));
-      setLastSubmission({
-        questionId: currentQuestion.id,
-        answer: currentAnswer.trim(),
-        timestamp: new Date(),
-      });
-
-      setCurrentAnswer('');
-      resetTranscript();
-    } catch (error) {
-      console.error('Failed to submit answer:', error);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleNextQuestion = async () => {
+    console.log('Manual next question clicked');
+    
     // Cancel any pending auto-advance
     cancelAutoAdvance();
     
-    if (currentAnswer.trim()) {
-      await handleAnswerSubmit();
-    }
-    
     try {
+      console.log('Going to next question...');
       await goToNextQuestion(interview.id);
       
       if (interview.currentQuestionIndex + 1 >= interview.totalQuestions) {
@@ -479,8 +557,6 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     }
   };
 
-  const isCurrentQuestionPending = currentQuestion ? pendingSubmissions.has(currentQuestion.id) : false;
-  const canSubmit = currentAnswer.trim().length > 0 && !isSubmitting && !isAnswerSubmitted;
 
   if (isInterviewComplete) {
     return (
@@ -562,6 +638,7 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
               isListening={isListening}
               isSupported={isSupported}
               onReset={handleReset}
+              onStartListening={startListening}
               error={speechError}
               autoRecordingEnabled={autoRecordingEnabled}
             />
@@ -576,13 +653,6 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
               />
               
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginTop: '1rem' }}>
-                <SubmitButton
-                  onClick={handleAnswerSubmit}
-                  disabled={!canSubmit}
-                >
-                  {isSubmitting ? 'Submitting...' : isCurrentQuestionPending ? 'Submitting in background...' : 'Submit Answer'}
-                </SubmitButton>
-                
                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
                     <input

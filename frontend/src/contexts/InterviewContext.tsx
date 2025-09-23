@@ -217,18 +217,23 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
     questionId: number,
     answer: SubmitAnswerRequest,
   ) => {
+    console.log(`[Context] submitAnswerAsync called for interview ${interviewId}, question ${questionId}`);
     setPendingSubmissions(prev => new Set([...prev, questionId]));
     
     try {
       const result = await interviewsApi.submitAnswer(interviewId, questionId, answer);
+      console.log(`[Context] submitAnswer result:`, result);
       
       if (result.nextQuestion) {
         setCurrentInterview(prev => {
           if (!prev) return prev;
-          return {
+          const updatedInterview = {
             ...prev,
             questions: [...(prev.questions || []), result.nextQuestion!],
+            currentQuestionIndex: prev.currentQuestionIndex + 1,
           };
+          console.log(`[Context] Updated interview with next question, new index:`, updatedInterview.currentQuestionIndex);
+          return updatedInterview;
         });
       } else if (result.isComplete) {
         completeInterview(interviewId).catch(err => {

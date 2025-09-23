@@ -108,6 +108,7 @@ interface AudioControlsProps {
   isListening: boolean;
   isSupported: boolean;
   onReset: () => void;
+  onStartListening?: () => void;
   error?: string | null;
   autoRecordingEnabled?: boolean;
 }
@@ -116,6 +117,7 @@ const AudioControls: React.FC<AudioControlsProps> = ({
   isListening,
   isSupported,
   onReset,
+  onStartListening,
   error,
   autoRecordingEnabled = true,
 }) => {
@@ -157,6 +159,15 @@ const AudioControls: React.FC<AudioControlsProps> = ({
         >
           🔄 Clear Answer
         </Button>
+
+        {onStartListening && !isListening && (
+          <Button
+            variant="primary"
+            onClick={onStartListening}
+          >
+            🎤 Start Listening (Debug)
+          </Button>
+        )}
       </ControlsRow>
 
       {error && (
@@ -170,6 +181,10 @@ const AudioControls: React.FC<AudioControlsProps> = ({
         The system will automatically detect your speech and transcribe it in real-time.
         <br />
         <em>Speak clearly and the recording will stop automatically after 3 seconds of silence.</em>
+        <br />
+        <strong>Debug Info:</strong> Listening: {isListening ? 'Yes' : 'No'}, 
+        Supported: {isSupported ? 'Yes' : 'No'}, 
+        Error: {error || 'None'}
       </InfoMessage>
     </Container>
   );
