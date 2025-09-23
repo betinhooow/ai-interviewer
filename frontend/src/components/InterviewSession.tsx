@@ -230,6 +230,10 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   const [countdown, setCountdown] = useState(0);
   const [enableAutoAdvance, setEnableAutoAdvance] = useState(true);
   
+  // Auto-recording state
+  const [autoRecordingEnabled, setAutoRecordingEnabled] = useState(true);
+  const [hasUserSpoken, setHasUserSpoken] = useState(false);
+  
   const [submittedAnswers, setSubmittedAnswers] = useState<Set<number>>(new Set());
   const [lastSubmission, setLastSubmission] = useState<{
     questionId: number;
@@ -335,17 +339,6 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
     }
   }, [transcript, enableAutoAdvance, isAnswerSubmitted, isSubmitting, stopListening, handleAutoSubmitAndAdvance]);
 
-  const handleReset = () => {
-    resetTranscript();
-    setCurrentAnswer('');
-    // Clear any pending auto-advance
-    if (silenceTimeoutRef.current) {
-      clearTimeout(silenceTimeoutRef.current);
-      silenceTimeoutRef.current = null;
-    }
-    cancelAutoAdvance();
-  };
-
   const cancelAutoAdvance = useCallback(() => {
     setIsAutoAdvancing(false);
     setCountdown(0);
@@ -360,6 +353,27 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
       silenceTimeoutRef.current = null;
     }
   }, []);
+
+  const handleReset = useCallback(() => {
+    resetTranscript();
+    setCurrentAnswer('');
+    setHasUserSpoken(false);
+    // Clear any pending auto-advance
+    if (silenceTimeoutRef.current) {
+      clearTimeout(silenceTimeoutRef.current);
+      silenceTimeoutRef.current = null;
+    }
+    cancelAutoAdvance();
+    
+    // Restart listening if auto-recording is enabled
+    if (autoRecordingEnabled && isSupported && !isAnswerSubmitted && !isSubmitting) {
+      setTimeout(() => {
+        if (!isListening) {
+          startListening();
+        }
+      }, 500);
+    }
+  }, [resetTranscript, cancelAutoAdvance, autoRecordingEnabled, isSupported, isAnswerSubmitted, isSubmitting, isListening, startListening]);
 
 
   const isLastQuestion = interview.currentQuestionIndex >= (interview.totalQuestions - 1);
@@ -388,7 +402,30 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
   useEffect(() => {
     cancelAutoAdvance();
     setEnableAutoAdvance(true);
+    setHasUserSpoken(false);
+    setCurrentAnswer('');
   }, [currentQuestion?.id, cancelAutoAdvance]);
+
+  // Auto-start speech recognition when question loads
+  useEffect(() => {
+    if (autoRecordingEnabled && !isAnswerSubmitted && !isSubmitting && isSupported && !isListening) {
+      // Start listening automatically when a new question loads
+      const timer = setTimeout(() => {
+        if (!isListening && !isAnswerSubmitted && !isSubmitting) {
+          startListening();
+        }
+      }, 1000); // Small delay to ensure UI is ready
+
+      return () => clearTimeout(timer);
+    }
+  }, [currentQuestion?.id, autoRecordingEnabled, isAnswerSubmitted, isSubmitting, isSupported, isListening, startListening]);
+
+  // Track when user starts speaking
+  useEffect(() => {
+    if (transcript && transcript.trim().length > 0 && !hasUserSpoken) {
+      setHasUserSpoken(true);
+    }
+  }, [transcript, hasUserSpoken]);
 
   const handleAnswerSubmit = async () => {
     if (!currentQuestion || !currentAnswer.trim() || isSubmitting) return;
@@ -524,10 +561,9 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
             <AudioControls
               isListening={isListening}
               isSupported={isSupported}
-              onStartListening={startListening}
-              onStopListening={stopListening}
               onReset={handleReset}
               error={speechError}
+              autoRecordingEnabled={autoRecordingEnabled}
             />
 
             <div style={{ marginTop: '2rem' }}>
@@ -547,15 +583,27 @@ const InterviewSession: React.FC<InterviewSessionProps> = ({
                   {isSubmitting ? 'Submitting...' : isCurrentQuestionPending ? 'Submitting in background...' : 'Submit Answer'}
                 </SubmitButton>
                 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={enableAutoAdvance}
-                    onChange={(e) => setEnableAutoAdvance(e.target.checked)}
-                    style={{ margin: 0 }}
-                  />
-                  Auto-advance after 3s silence
-                </label>
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={autoRecordingEnabled}
+                      onChange={(e) => setAutoRecordingEnabled(e.target.checked)}
+                      style={{ margin: 0 }}
+                    />
+                    Auto-record speech
+                  </label>
+                  
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={enableAutoAdvance}
+                      onChange={(e) => setEnableAutoAdvance(e.target.checked)}
+                      style={{ margin: 0 }}
+                    />
+                    Auto-advance after 3s silence
+                  </label>
+                </div>
               </div>
 
               {isAnswerSubmitted && (

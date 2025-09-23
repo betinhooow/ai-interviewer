@@ -107,36 +107,35 @@ const InfoMessage = styled.div`
 interface AudioControlsProps {
   isListening: boolean;
   isSupported: boolean;
-  onStartListening: () => void;
-  onStopListening: () => void;
   onReset: () => void;
   error?: string | null;
+  autoRecordingEnabled?: boolean;
 }
 
 const AudioControls: React.FC<AudioControlsProps> = ({
   isListening,
   isSupported,
-  onStartListening,
-  onStopListening,
   onReset,
   error,
+  autoRecordingEnabled = true,
 }) => {
-  const handleStartClick = () => {
-    console.log('Start listening clicked');
-    onStartListening();
-  };
-
-  const handleStopClick = () => {
-    console.log('Stop listening clicked');
-    onStopListening();
-  };
-
   if (!isSupported) {
     return (
       <Container>
         <Title>Voice Recognition</Title>
         <InfoMessage>
           Voice recognition is not supported in this browser. Please use Chrome, Edge, or Safari for the best experience.
+        </InfoMessage>
+      </Container>
+    );
+  }
+
+  if (!autoRecordingEnabled) {
+    return (
+      <Container>
+        <Title>Voice Recognition</Title>
+        <InfoMessage>
+          Automatic voice recording is disabled. You can type your answers manually in the text area below.
         </InfoMessage>
       </Container>
     );
@@ -149,22 +148,14 @@ const AudioControls: React.FC<AudioControlsProps> = ({
       <ControlsRow>
         <StatusIndicator isListening={isListening}>
           <PulseDot isListening={isListening} />
-          {isListening ? 'Listening...' : 'Not listening'}
+          {isListening ? '🎤 Recording automatically...' : '⏸️ Waiting for speech...'}
         </StatusIndicator>
-
-        <Button
-          variant="primary"
-          onClick={isListening ? handleStopClick : handleStartClick}
-        >
-          {isListening ? '⏹️ Stop Recording' : '🎤 Start Recording'}
-        </Button>
 
         <Button
           variant="secondary"
           onClick={onReset}
-          disabled={isListening}
         >
-          🔄 Reset
+          🔄 Clear Answer
         </Button>
       </ControlsRow>
 
@@ -175,9 +166,10 @@ const AudioControls: React.FC<AudioControlsProps> = ({
       )}
 
       <InfoMessage>
-        💡 Tip: Click "Start Recording" and speak clearly. Your speech will be transcribed in real-time.
+        💡 <strong>Automatic Recording:</strong> Just start speaking to answer the question. 
+        The system will automatically detect your speech and transcribe it in real-time.
         <br />
-        <strong>Debug:</strong> Browser support: {isSupported ? 'Yes' : 'No'}, Listening: {isListening ? 'Yes' : 'No'}
+        <em>Speak clearly and the recording will stop automatically after 3 seconds of silence.</em>
       </InfoMessage>
     </Container>
   );
