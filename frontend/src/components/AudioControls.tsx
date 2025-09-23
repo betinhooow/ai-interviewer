@@ -22,36 +22,6 @@ const ControlsRow = styled.div`
   flex-wrap: wrap;
 `;
 
-const Button = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
-  background: ${props => {
-    switch (props.variant) {
-      case 'primary': return props.theme.colors.primary;
-      case 'danger': return props.theme.colors.danger;
-      default: return props.theme.colors.secondary;
-    }
-  }};
-  color: white;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: ${props => props.theme.borderRadius.md};
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-
-  &:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-  }
-
-  &:disabled {
-    background: ${props => props.theme.colors.gray};
-    cursor: not-allowed;
-    transform: none;
-  }
-`;
 
 const StatusIndicator = styled.div<{ isListening: boolean }>`
   display: flex;
@@ -85,9 +55,9 @@ const PulseDot = styled.div<{ isListening: boolean }>`
 `;
 
 const ErrorMessage = styled.div`
-  background: #f8d7da;
+  background: ${props => props.theme.colors.light};
   color: ${props => props.theme.colors.danger};
-  border: 1px solid #f5c6cb;
+  border: 1px solid ${props => props.theme.colors.danger};
   padding: 0.75rem;
   border-radius: ${props => props.theme.borderRadius.md};
   margin-top: 1rem;
@@ -95,9 +65,9 @@ const ErrorMessage = styled.div`
 `;
 
 const InfoMessage = styled.div`
-  background: #d1ecf1;
+  background: ${props => props.theme.colors.light};
   color: ${props => props.theme.colors.info};
-  border: 1px solid #bee5eb;
+  border: 1px solid ${props => props.theme.colors.info};
   padding: 0.75rem;
   border-radius: ${props => props.theme.borderRadius.md};
   margin-top: 1rem;
@@ -116,8 +86,6 @@ interface AudioControlsProps {
 const AudioControls: React.FC<AudioControlsProps> = ({
   isListening,
   isSupported,
-  onReset,
-  onStartListening,
   error,
   autoRecordingEnabled = true,
 }) => {
@@ -153,21 +121,6 @@ const AudioControls: React.FC<AudioControlsProps> = ({
           {isListening ? '🎤 Recording automatically...' : '⏸️ Waiting for speech...'}
         </StatusIndicator>
 
-        <Button
-          variant="secondary"
-          onClick={onReset}
-        >
-          🔄 Clear Answer
-        </Button>
-
-        {onStartListening && !isListening && (
-          <Button
-            variant="primary"
-            onClick={onStartListening}
-          >
-            🎤 Start Listening (Debug)
-          </Button>
-        )}
       </ControlsRow>
 
       {error && (
@@ -175,17 +128,6 @@ const AudioControls: React.FC<AudioControlsProps> = ({
           {error}
         </ErrorMessage>
       )}
-
-      <InfoMessage>
-        💡 <strong>Automatic Recording:</strong> Just start speaking to answer the question. 
-        The system will automatically detect your speech and transcribe it in real-time.
-        <br />
-        <em>Speak clearly and the recording will stop automatically after 3 seconds of silence.</em>
-        <br />
-        <strong>Debug Info:</strong> Listening: {isListening ? 'Yes' : 'No'}, 
-        Supported: {isSupported ? 'Yes' : 'No'}, 
-        Error: {error || 'None'}
-      </InfoMessage>
     </Container>
   );
 };

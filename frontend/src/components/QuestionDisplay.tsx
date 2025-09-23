@@ -38,15 +38,15 @@ const TypeBadge = styled.div<{ type: Question['type'] }>`
   ${props => {
     switch (props.type) {
       case 'technical':
-        return `background: #e3f2fd; color: #1565c0;`;
+        return `background: ${props.theme.colors.technicalBg}; color: ${props.theme.colors.technical};`;
       case 'behavioral':
-        return `background: #f3e5f5; color: #7b1fa2;`;
+        return `background: ${props.theme.colors.behavioralBg}; color: ${props.theme.colors.behavioral};`;
       case 'coding':
-        return `background: #e8f5e8; color: #2e7d32;`;
+        return `background: ${props.theme.colors.codingBg}; color: ${props.theme.colors.coding};`;
       case 'system_design':
-        return `background: #fff3e0; color: #ef6c00;`;
+        return `background: ${props.theme.colors.systemDesignBg}; color: ${props.theme.colors.systemDesign};`;
       default:
-        return `background: #f5f5f5; color: #666;`;
+        return `background: ${props.theme.colors.lightGray}; color: ${props.theme.colors.gray};`;
     }
   }}
 `;
@@ -62,13 +62,13 @@ const DifficultyBadge = styled.div<{ difficulty: Question['difficulty'] }>`
   ${props => {
     switch (props.difficulty) {
       case 'easy':
-        return `background: #d4edda; color: #155724;`;
+        return `background: ${props.theme.colors.easyBg}; color: ${props.theme.colors.easy};`;
       case 'medium':
-        return `background: #fff3cd; color: #856404;`;
+        return `background: ${props.theme.colors.mediumBg}; color: ${props.theme.colors.medium};`;
       case 'hard':
-        return `background: #f8d7da; color: #721c24;`;
+        return `background: ${props.theme.colors.hardBg}; color: ${props.theme.colors.hard};`;
       default:
-        return `background: #f5f5f5; color: #666;`;
+        return `background: ${props.theme.colors.lightGray}; color: ${props.theme.colors.gray};`;
     }
   }}
 `;
@@ -105,8 +105,8 @@ const MetaItem = styled.div`
 
 
 const AnsweredIndicator = styled.div`
-  background: #d4edda;
-  color: #155724;
+  background: ${props => props.theme.colors.easyBg};
+  color: ${props => props.theme.colors.easy};
   padding: 0.75rem 1rem;
   border-radius: ${props => props.theme.borderRadius.md};
   text-align: center;

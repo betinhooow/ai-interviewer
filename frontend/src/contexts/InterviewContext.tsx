@@ -21,6 +21,7 @@ interface InterviewContextType {
     isComplete: boolean;
   }>;
   submitAnswerAsync: (interviewId: number, questionId: number, answer: SubmitAnswerRequest) => Promise<void>;
+  submitAnswerInBackground: (interviewId: number, questionId: number, answer: SubmitAnswerRequest) => Promise<void>;
   
   goToNextQuestion: (interviewId: number) => Promise<void>;
   
@@ -260,6 +261,54 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
     }
   }, [completeInterview]);
 
+  const submitAnswerInBackground = useCallback(async (
+    interviewId: number,
+    questionId: number,
+    answer: SubmitAnswerRequest,
+  ) => {
+    console.log(`[Context] submitAnswerInBackground called for interview ${interviewId}, question ${questionId}`);
+    setPendingSubmissions(prev => new Set([...prev, questionId]));
+    
+    try {
+      const result = await interviewsApi.submitAnswer(interviewId, questionId, answer);
+      console.log(`[Context] Background submission successful for question ${questionId}`);
+      
+      // Only store the next question but don't advance the currentQuestionIndex
+      if (result.nextQuestion) {
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          const updatedInterview = {
+            ...prev,
+            questions: [...(prev.questions || []), result.nextQuestion!],
+            // Don't update currentQuestionIndex - let the UI handle advancement
+          };
+          console.log(`[Context] Stored next question without advancing index`);
+          return updatedInterview;
+        });
+      } else if (result.isComplete) {
+        console.log(`[Context] Interview marked as complete in background`);
+        setCurrentInterview(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            status: 'completed',
+            completedAt: new Date().toISOString(),
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Failed to submit answer in background:', err);
+    } finally {
+      setPendingSubmissions(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(questionId);
+        return newSet;
+      });
+    }
+    
+    return result;
+  }, []);
+
   const goToNextQuestion = useCallback(async (interviewId: number) => {
     try {
       setError(null);
@@ -312,6 +361,7 @@ export const InterviewProvider: React.FC<InterviewProviderProps> = ({ children }
     deleteInterview,
     submitAnswer,
     submitAnswerAsync,
+    submitAnswerInBackground,
     goToNextQuestion,
     loadInterviews,
     loadInterview,

@@ -62,15 +62,15 @@ const StatusIndicator = styled.div<{ isActive: boolean }>`
   border-radius: ${props => props.theme.borderRadius.md};
   font-size: 0.9rem;
   font-weight: 500;
-  background: ${props => props.isActive ? '#d4edda' : '#f8f9fa'};
-  color: ${props => props.isActive ? '#155724' : '#6c757d'};
+  background: ${props => props.isActive ? props.theme.colors.light : props.theme.colors.lightGray};
+  color: ${props => props.isActive ? props.theme.colors.success : props.theme.colors.gray};
 `;
 
 const Dot = styled.div<{ isActive: boolean }>`
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: ${props => props.isActive ? '#28a745' : '#6c757d'};
+  background: ${props => props.isActive ? props.theme.colors.success : props.theme.colors.gray};
   animation: ${props => props.isActive ? 'pulse 2s infinite' : 'none'};
 
   @keyframes pulse {
